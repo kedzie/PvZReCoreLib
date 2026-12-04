@@ -14,6 +14,11 @@ namespace PvZReCoreLib.Content.Plants;
 // target: it is rotated to point from 'fromWorld' to the zombie's body centre and stretched along its own width to
 // span the whole distance (its height stays as drawn).
 //
+// With 'followFrom' as well, the link keeps following while its clip plays: every frame its start is moved to what
+// 'followFrom' returns (a projectile that keeps flying) and its end to the zombie's body centre (a zombie that walks or is
+// knocked back), so a bolt stays joined to both for its whole life instead of hanging where the projectile was when it was
+// spawned.
+//
 // The effect destroys itself when the clip has played. Returns the holder (a Unity null check tells that the clip is
 // over), or null when it could not be placed.
 public static class ZombieClipEffect
@@ -58,6 +63,19 @@ public static class ZombieClipEffect
         return instance;
     }
 
+    // Puts a link's holder between two points: centred on them, rotated to point from 'from' to 'target', stretched along its
+    // own width (its height stays as drawn).
+    internal static void Place(Transform holder, Vector3 from, Vector3 target, float artWidth)
+    {
+        Vector3 delta = target - from;
+        float distance = new Vector2(delta.x, delta.y).magnitude;
+        float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+
+        holder.position = (from + target) / 2f;
+        holder.rotation = Quaternion.Euler(0f, 0f, angle);
+        holder.localScale = new Vector3(Mathf.Max(0.2f, distance / artWidth), 1f, 1f);
+    }
+
     // The centre of everything an object draws (its renderers' combined bounds, in world space).
     public static bool TryGetDrawnCenter(GameObject obj, out Vector3 center)
     {
@@ -72,6 +90,14 @@ public static class ZombieClipEffect
         foreach (var renderer in obj.GetComponentsInChildren<Renderer>(false))
         {
             if (renderer == null || !renderer.enabled || renderer.bounds.size.sqrMagnitude <= 0f)
+            {
+                continue;
+            }
+
+            // A renderer that has not been laid out yet can report bounds hundreds of millions of units away (a mesh whose
+            // bounds were never computed); it would drag the centre out of the world.
+            var c = renderer.bounds.center;
+            if (!(Mathf.Abs(c.x) < 100000f && Mathf.Abs(c.y) < 100000f && Mathf.Abs(c.z) < 100000f))
             {
                 continue;
             }
@@ -96,7 +122,7 @@ public static class ZombieClipEffect
     }
 
     public static GameObject Spawn(Zombie zombie, GameObject prefab, string clip, float fallbackSeconds,
-        Vector3? fromWorld = null, float scale = 1f)
+        Vector3? fromWorld = null, float scale = 1f, Func<Vector3?> followFrom = null)
     {
         try
         {
@@ -127,6 +153,15 @@ public static class ZombieClipEffect
             instance.transform.localPosition = Vector3.zero;
             instance.transform.localScale = Vector3.one * scale;
 
+            // Play the clip and evaluate its first frame NOW, so the art can be measured as it will be drawn: a prefab whose
+            // default pose has no sprite yet (the Ultomato beam) measured as empty (width 0), the link was not stretched and
+            // the effect was left at the zombie's centre, invisible.
+            UnityUtil.PlayAnimatorState(instance, clip);
+            foreach (var animator in instance.GetComponentsInChildren<Animator>(true))
+            {
+                animator.Update(0f);
+            }
+
             // Where the art's own centre is, so the art (not its anchor, which is far below the picture) lands on 'target'.
             var renderers = instance.GetComponentsInChildren<Renderer>(true);
             Vector3 artCenter = instance.transform.position;
@@ -148,14 +183,12 @@ public static class ZombieClipEffect
 
             if (fromWorld.HasValue && artWidth > 0f)
             {
-                Vector3 from = fromWorld.Value;
-                Vector3 delta = target - from;
-                float distance = new Vector2(delta.x, delta.y).magnitude;
-                float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
+                Place(holder.transform, fromWorld.Value, target, artWidth);
 
-                holder.transform.position = (from + target) / 2f;
-                holder.transform.rotation = Quaternion.Euler(0f, 0f, angle);
-                holder.transform.localScale = new Vector3(Mathf.Max(0.2f, distance / artWidth), 1f, 1f);
+                if (followFrom != null)
+                {
+                    holder.AddComponent<ClipLink>().Setup(holder.transform, artWidth, fromWorld.Value, target, followFrom, controllerObject);
+                }
             }
             else
             {
@@ -175,8 +208,6 @@ public static class ZombieClipEffect
                 renderer.sortingOrder = baseOrder + (renderer.sortingOrder - lowest);
             }
 
-            UnityUtil.PlayAnimatorState(instance, clip);
-
             float lifetime = UnityUtil.GetAnimatorClipLength(instance, clip, fallbackSeconds);
             UnityEngine.Object.Destroy(holder, lifetime);
             return holder;
@@ -185,6 +216,62 @@ public static class ZombieClipEffect
         {
             MelonLogger.Error($"[CoreLib] Zombie clip effect failed: {e}");
             return null;
+        }
+    }
+}
+
+// Keeps a ZombieClipEffect link joined to its two ends while its clip plays (see 'followFrom' on Spawn). A start that can no
+// longer be found (the projectile is gone) or a zombie that is gone leaves that end where it last was.
+[RegisterTypeInIl2Cpp]
+public class ClipLink : MonoBehaviour
+{
+    private Transform holder;
+    private float artWidth;
+    private Vector3 from;
+    private Vector3 target;
+    private Func<Vector3?> followFrom;
+    private GameObject targetObject;
+
+    public ClipLink(IntPtr pointer) : base(pointer)
+    {
+    }
+
+    public void Setup(Transform holder, float artWidth, Vector3 from, Vector3 target, Func<Vector3?> followFrom, GameObject targetObject)
+    {
+        this.holder = holder;
+        this.artWidth = artWidth;
+        this.from = from;
+        this.target = target;
+        this.followFrom = followFrom;
+        this.targetObject = targetObject;
+    }
+
+    private void Update()
+    {
+        try
+        {
+            if (holder == null || followFrom == null)
+            {
+                return;
+            }
+
+            var start = followFrom();
+            if (start.HasValue)
+            {
+                from = start.Value;
+            }
+
+            if (targetObject != null && ZombieClipEffect.TryGetDrawnCenter(targetObject, out var center))
+            {
+                target = center;
+            }
+
+            ZombieClipEffect.Place(holder, from, target, artWidth);
+        }
+        catch (Exception)
+        {
+            // The projectile or zombie was torn down under the link: it keeps its last place until it ends.
+            followFrom = null;
         }
     }
 }

@@ -55,6 +55,14 @@ public class CustomPlantDefinition : PlantDefinition
     // whichever they reach first). Only one such plant per tile. See PlantRepair.cs.
     public bool m_plantsOnTopOfPlant = false;
 
+    // Whether this particular plant sits in the "on top" layer (see m_plantsOnTopOfPlant): any plant may then be planted on a
+    // tile that holds only such plants. Defaults to the flag; a definition overrides it when only SOME of its plants are layer
+    // plants (Bombegranate's seed clusters are Bombegranates in a seed state that the player cannot plant on top of anything).
+    public virtual bool IsLayerPlant(Plant plant)
+    {
+        return m_plantsOnTopOfPlant;
+    }
+
     // A nut (Wall-nut, Tall-nut and the like): zombies that need a nut to act on - the Ladder
     // Zombie places its ladder on one - treat this plant as a Wall-nut for that. The game keys
     // that on the literal seed types Wallnut/Tallnut/Pumpkinshell, so a custom nut would otherwise

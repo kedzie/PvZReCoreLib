@@ -102,7 +102,7 @@ public static class PlantRepair
                 continue;
             }
 
-            if (GetDefinition(other.mSeedType) is not { m_plantsOnTopOfPlant: true })
+            if (GetDefinition(other.mSeedType) is not { } otherDefinition || !otherDefinition.IsLayerPlant(other))
             {
                 return false;
             }
