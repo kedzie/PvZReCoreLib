@@ -14,6 +14,8 @@ namespace PvZReCoreLib.Content.Plants;
 // target: it is rotated to point from 'fromWorld' to the zombie's body centre and stretched along its own width to
 // span the whole distance (its height stays as drawn).
 //
+// 'aimHeight' is where on the zombie the link ends: a fraction of its drawn height (0 feet, 0.5 centre, 1 head top).
+//
 // With 'followFrom' as well, the link keeps following while its clip plays: every frame its start is moved to what
 // 'followFrom' returns (a projectile that keeps flying) and its end to the zombie's body centre (a zombie that walks or is
 // knocked back), so a bolt stays joined to both for its whole life instead of hanging where the projectile was when it was
@@ -25,6 +27,9 @@ public static class ZombieClipEffect
 {
     // World units per board pixel at unit board scale (same GameAssembly constant PlantClipEffect uses).
     private const float WorldPerBoardPixel = 2.82f;
+
+    // 'aimHeight' for a beam or bolt that should hit the zombie's body rather than its legs.
+    public const float TorsoHeight = 0.7f;
 
     // The plain hit effect of a projectile: a free-standing copy of the prefab at the zombie's own origin, its
     // Animator playing 'clip' (or its default clip), destroyed after 'lifetime' seconds. Nothing to work out for
@@ -79,6 +84,13 @@ public static class ZombieClipEffect
     // The centre of everything an object draws (its renderers' combined bounds, in world space).
     public static bool TryGetDrawnCenter(GameObject obj, out Vector3 center)
     {
+        return TryGetDrawnPoint(obj, 0.5f, out center);
+    }
+
+    // A point inside everything an object draws: the middle of its combined bounds across, and 'heightFraction' of the way up
+    // them (0 = the lowest drawn pixel, 0.5 = the centre, 1 = the highest).
+    public static bool TryGetDrawnPoint(GameObject obj, float heightFraction, out Vector3 center)
+    {
         center = default;
         if (obj == null)
         {
@@ -89,14 +101,21 @@ public static class ZombieClipEffect
         Bounds bounds = default;
         foreach (var renderer in obj.GetComponentsInChildren<Renderer>(false))
         {
-            if (renderer == null || !renderer.enabled || renderer.bounds.size.sqrMagnitude <= 0f)
+            if (renderer == null || !renderer.enabled)
+            {
+                continue;
+            }
+
+            // Renderer.bounds is a native call: read it once per renderer (this runs every frame for every live link).
+            var rendererBounds = renderer.bounds;
+            if (rendererBounds.size.sqrMagnitude <= 0f)
             {
                 continue;
             }
 
             // A renderer that has not been laid out yet can report bounds hundreds of millions of units away (a mesh whose
             // bounds were never computed); it would drag the centre out of the world.
-            var c = renderer.bounds.center;
+            var c = rendererBounds.center;
             if (!(Mathf.Abs(c.x) < 100000f && Mathf.Abs(c.y) < 100000f && Mathf.Abs(c.z) < 100000f))
             {
                 continue;
@@ -104,25 +123,26 @@ public static class ZombieClipEffect
 
             if (!any)
             {
-                bounds = renderer.bounds;
+                bounds = rendererBounds;
                 any = true;
             }
             else
             {
-                bounds.Encapsulate(renderer.bounds);
+                bounds.Encapsulate(rendererBounds);
             }
         }
 
         if (any)
         {
             center = bounds.center;
+            center.y = bounds.min.y + bounds.size.y * Mathf.Clamp01(heightFraction);
         }
 
         return any;
     }
 
     public static GameObject Spawn(Zombie zombie, GameObject prefab, string clip, float fallbackSeconds,
-        Vector3? fromWorld = null, float scale = 1f, Func<Vector3?> followFrom = null)
+        Vector3? fromWorld = null, float scale = 1f, Func<Vector3?> followFrom = null, float aimHeight = 0.5f)
     {
         try
         {
@@ -138,7 +158,7 @@ public static class ZombieClipEffect
             // Centre of the zombie's body: where it is actually drawn (its renderers' bounds), which does not depend on
             // how the board's pixels map to the world. Falls back to the rect's centre, relative to the controller.
             Vector3 target;
-            if (!TryGetDrawnCenter(controllerObject, out target))
+            if (!TryGetDrawnPoint(controllerObject, aimHeight, out target))
             {
                 var rect = zombie.GetZombieRect();
                 float centerX = rect.x + rect.width / 2f;
@@ -187,7 +207,7 @@ public static class ZombieClipEffect
 
                 if (followFrom != null)
                 {
-                    holder.AddComponent<ClipLink>().Setup(holder.transform, artWidth, fromWorld.Value, target, followFrom, controllerObject);
+                    holder.AddComponent<ClipLink>().Setup(holder.transform, artWidth, fromWorld.Value, target, followFrom, controllerObject, aimHeight);
                 }
             }
             else
@@ -231,13 +251,15 @@ public class ClipLink : MonoBehaviour
     private Vector3 target;
     private Func<Vector3?> followFrom;
     private GameObject targetObject;
+    private float aimHeight = 0.5f;
 
     public ClipLink(IntPtr pointer) : base(pointer)
     {
     }
 
-    public void Setup(Transform holder, float artWidth, Vector3 from, Vector3 target, Func<Vector3?> followFrom, GameObject targetObject)
+    public void Setup(Transform holder, float artWidth, Vector3 from, Vector3 target, Func<Vector3?> followFrom, GameObject targetObject, float aimHeight = 0.5f)
     {
+        this.aimHeight = aimHeight;
         this.holder = holder;
         this.artWidth = artWidth;
         this.from = from;
@@ -261,7 +283,7 @@ public class ClipLink : MonoBehaviour
                 from = start.Value;
             }
 
-            if (targetObject != null && ZombieClipEffect.TryGetDrawnCenter(targetObject, out var center))
+            if (targetObject != null && ZombieClipEffect.TryGetDrawnPoint(targetObject, aimHeight, out var center))
             {
                 target = center;
             }

@@ -202,6 +202,19 @@ public class CustomPlantBehaviorController : CustomBehaviorController
         return true;
     }
 
+    // Whether Plant.Squish may flatten this plant: the Gargantuar's smash (Zombie.SquishAllInSquare), the Zomboni's crush and the
+    // Zombot's stomp all end in it. False = the squish does nothing (OnSquishPrevented is called instead); true (the default) = native
+    // behaviour. One CoreLib patch (Plant_Squish_Patch) asks every custom plant here, so a plant needs no Harmony patch of its own.
+    public virtual bool CanBeSquished()
+    {
+        return true;
+    }
+
+    // A squish was refused (CanBeSquished returned false): the place for a plant that turns it into something else (damage, a reaction).
+    public virtual void OnSquishPrevented()
+    {
+    }
+
     // CURRENTLY UNHOOKED - nothing calls this. The Plant.IsSpiky Harmony patch that backed it
     // crashed the game on vanilla Spikeweed (see the note in PlantPatches.cs) and was removed in
     // CoreLib 1.7. Kept so plants that override it (e.g. Iceweed) still compile; the intended

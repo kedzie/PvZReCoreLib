@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using HarmonyLib;
 using Il2CppReloaded.Gameplay;
 using UnityEngine;
 
@@ -14,20 +12,11 @@ namespace PvZReCoreLib.Content.Common.Behavior;
 // peaking at the midpoint (a simple stand-in for the "normal distribution"
 // arc real PvZ2 knockback pops use) - the zombie's own walk/attack
 // animation is untouched throughout, this only ever touches position.
+//
+// The per-tick slide is a ZombieEffect (PushEffect below), driven by the shared ZombieEffects dispatcher: no Harmony patch and no
+// dictionary of its own here.
 public static class ZombiePushBack
 {
-    private class PushState
-    {
-        public float StartX;
-        public float TargetX;
-        public float BaseY;
-        public float HopHeight;
-        public int ElapsedTicks;
-        public int TotalTicks;
-    }
-
-    private static readonly Dictionary<Zombie, PushState> Active = new Dictionary<Zombie, PushState>();
-
     // CONFIRMED live: a per-zombie LIFETIME cumulative-distance cap (this used to be 400f) is the
     // wrong shape of limit entirely - a single real caller's own per-hit distance (Tumbleweed's
     // TileWidth*2 = 160f) exhausted it in just 2-3 hits, after which the zombie permanently
@@ -85,7 +74,7 @@ public static class ZombiePushBack
         // Re-pushing a zombie already mid-push restarts from its CURRENT
         // position rather than stacking on top of the old target, so two
         // quick hits don't fling it back double distance.
-        Active[zombie] = new PushState
+        ZombieEffects.Attach(zombie, new PushEffect
         {
             StartX = zombie.mPosX,
             TargetX = targetX,
@@ -93,47 +82,57 @@ public static class ZombiePushBack
             HopHeight = hopHeight,
             ElapsedTicks = 0,
             TotalTicks = Mathf.Max(1, ticks),
-        };
+        });
     }
 
-    // Called once per zombie per Zombie.Update() - advances and applies any
-    // in-progress push, removing it once complete. No-op for a zombie that
-    // isn't currently being pushed.
-    public static void Advance(Zombie zombie)
+    // Stops a push in progress and leaves the zombie where it is (something else, such as a throw off the lawn, takes over
+    // its position).
+    public static void Cancel(Zombie zombie)
     {
-        if (zombie == null || !Active.TryGetValue(zombie, out var state))
+        if (zombie != null)
         {
-            return;
+            ZombieEffects.Cancel<PushEffect>(zombie);
         }
+    }
 
-        // Same reasoning as Push()'s own comment - a zombie that starts dying mid-push (from
-        // this hit or any other) should keep sliding through its death animation instead of
-        // freezing in place. This Postfix is only reached at all while native Zombie.Update()
-        // still calls it, so a zombie actually removed from the board naturally stops advancing
-        // on its own without needing an explicit dead check here.
-        state.ElapsedTicks++;
-        float t = Mathf.Clamp01((float)state.ElapsedTicks / state.TotalTicks);
+    public static bool IsPushed(Zombie zombie)
+    {
+        return ZombieEffects.Has<PushEffect>(zombie);
+    }
+}
 
-        zombie.mPosX = Mathf.Lerp(state.StartX, state.TargetX, t);
+// The slide + hop, once per game tick. It keeps running while the zombie dies: a zombie that starts dying mid-push (from this hit or
+// any other) should keep sliding through its death animation instead of freezing in place (the ZombieEffects dispatcher only
+// ticks a zombie while the game still updates it, so a zombie removed from the board stops on its own).
+public sealed class PushEffect : ZombieEffect
+{
+    public float StartX;
+    public float TargetX;
+    public float BaseY;
+    public float HopHeight;
+    public int ElapsedTicks;
+    public int TotalTicks;
+
+    public override bool IsBlocking => true;
+    public override string Kind => "mover";
+    public override bool EndsOnDeath => false;
+
+    public override void OnTick(Zombie zombie)
+    {
+        ElapsedTicks++;
+        float t = Mathf.Clamp01((float)ElapsedTicks / TotalTicks);
+
+        zombie.mPosX = Mathf.Lerp(StartX, TargetX, t);
         // Negative: this engine's Y increases downward on screen (confirmed
         // by FirePeashooter's mouth-offset needing the same flip), so a
         // negative offset at the midpoint is what actually reads as a hop up
         // rather than a dip down.
-        zombie.mPosY = state.BaseY - 4f * state.HopHeight * t * (1f - t);
+        zombie.mPosY = BaseY - 4f * HopHeight * t * (1f - t);
 
         if (t >= 1f)
         {
-            zombie.mPosY = state.BaseY;
-            Active.Remove(zombie);
+            zombie.mPosY = BaseY;
+            Done = true;
         }
-    }
-}
-
-[HarmonyPatch(typeof(Zombie), nameof(Zombie.Update))]
-public class Zombie_Update_PushBack_Patch
-{
-    public static void Postfix(ref Zombie __instance)
-    {
-        ZombiePushBack.Advance(__instance);
     }
 }

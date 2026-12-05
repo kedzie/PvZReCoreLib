@@ -51,6 +51,10 @@ public class CoreLibMod : MelonMod
         base.OnInitializeMelon();
 
         PvZReCoreLib.Content.Plants.Patches.ConveyorSettings.Init(this);
+
+        // The hypnotized-dancer pin rides on the shared Zombie.Update postfix instead of patching it again.
+        PvZReCoreLib.Content.Common.Behavior.ZombieEffects.RegisterAmbient(
+            PvZReCoreLib.Content.Plants.ZombieCards.Zombie_Update_MindControlledDancer_Patch.Tick);
     }
 
     public override void OnSceneWasLoaded(int buildIndex, string sceneName)

@@ -277,6 +277,28 @@ public class Zombie_CanTargetPlant_Patch
     }
 }
 
+// The one hook for "this plant cannot be squished" (CustomPlantBehaviorController.CanBeSquished / OnSquishPrevented). Plant.Squish only
+// runs when something flattens a plant, so this is not a per-tick hook; plants without a CoreLib controller exit at the first check.
+[HarmonyPatch(typeof(Plant), nameof(Plant.Squish))]
+public class Plant_Squish_Patch
+{
+    public static bool Prefix(Plant __instance)
+    {
+        if (__instance == null || __instance.mDead || __instance.mController == null || __instance.mController.gameObject == null)
+        {
+            return true;
+        }
+
+        if (!__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController comp) || comp.CanBeSquished())
+        {
+            return true;
+        }
+
+        comp.OnSquishPrevented();
+        return false;
+    }
+}
+
 [HarmonyPatch(typeof(Board), nameof(Board.CanPlantAt), new[] { typeof(int), typeof(int), typeof(SeedType) })]
 public class Board_CanPlantAt_RequiresGround_Patch
 {

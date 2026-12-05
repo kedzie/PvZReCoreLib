@@ -133,29 +133,31 @@ public class Zombie_UpdateZombiePolevaulter_MindControlled_Patch
 // 3. Hold a hypnotized dancer in place while it does its DancingIn walk-in, so it stays where it
 // was placed instead of stepping left. Keyed by the zombie object and the frame it was last seen,
 // because zombies are pooled and a stale entry must never pin a later zombie.
-[HarmonyPatch(typeof(Zombie), nameof(Zombie.Update))]
-public class Zombie_Update_MindControlledDancer_Patch
+// Not a Harmony patch of its own any more: nothing marks the zombies this applies to, so it runs as an
+// "ambient" handler of the shared Zombie.Update postfix (ZombieEffects.RegisterAmbient, registered by
+// CoreLibMod). Per tick and zombie that is two field reads when nothing is going on.
+public static class Zombie_Update_MindControlledDancer_Patch
 {
     private static readonly Dictionary<IntPtr, (float x, int lastFrame)> pinned = new();
 
-    public static void Postfix(Zombie __instance)
+    public static void Tick(Zombie zombie)
     {
-        if (__instance == null || !__instance.mMindControlled || __instance.mZombiePhase != ZombiePhase.DancerDancingIn)
+        if (zombie == null || !zombie.mMindControlled || zombie.mZombiePhase != ZombiePhase.DancerDancingIn)
         {
             return;
         }
 
         int frame = Time.frameCount;
-        var key = __instance.Pointer;
+        var key = zombie.Pointer;
 
         if (pinned.TryGetValue(key, out var entry) && frame - entry.lastFrame <= 3)
         {
-            __instance.mPosX = entry.x;
+            zombie.mPosX = entry.x;
             pinned[key] = (entry.x, frame);
         }
         else
         {
-            pinned[key] = (__instance.mPosX, frame);
+            pinned[key] = (zombie.mPosX, frame);
         }
     }
 }
