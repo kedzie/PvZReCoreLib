@@ -163,6 +163,29 @@ public class CustomPlantBehaviorController : CustomBehaviorController
     {
     }
 
+    // Tap-to-act plants (see TapAimPatches.cs). The player taps the plant:
+    //  * OnPlantTapped is called for every tap on the plant (instant plants: Coconut Cannon fires there).
+    //  * A plant that overrides UsesTapAim() as true gets the Cob Cannon flow: while IsTapAimReady() the tap puts the game's own target
+    //    cursor on the mouse, and the next tap on the lawn calls OnTapAimFired with that board pixel (a second tap on the plant, or
+    //    anywhere left of the lawn, cancels as in the original). Defaults: no tap behaviour at all.
+    public virtual void OnPlantTapped(int x, int y)
+    {
+    }
+
+    public virtual bool UsesTapAim()
+    {
+        return false;
+    }
+
+    public virtual bool IsTapAimReady()
+    {
+        return false;
+    }
+
+    public virtual void OnTapAimFired(int targetX, int targetY)
+    {
+    }
+
     public Action OnMintEffectStartEvent;
     public virtual void OnMintEffectStart()
     {
@@ -198,6 +221,14 @@ public class CustomPlantBehaviorController : CustomBehaviorController
     // "has any CustomPlantBehaviorController" (e.g. checking
     // CustomContentRegistry.IsValidCustomPlantType(plant.mSeedType) too).
     public virtual bool CanBeTargetedBy(ZombieAttackType attackType)
+    {
+        return true;
+    }
+
+    // Whether a projectile (a Zombotany pea, a lobbed shot...) may hit this plant. False = the shot flies on as if the plant were not there,
+    // e.g. while it is burrowed. One CoreLib postfix on Projectile.FindCollisionTargetPlant (Projectile_FindCollisionTargetPlant_Patch) asks
+    // the controller of the plant the game picked, only when the game found a hit, so a plant needs no Harmony patch of its own.
+    public virtual bool CanBeHitByProjectiles()
     {
         return true;
     }

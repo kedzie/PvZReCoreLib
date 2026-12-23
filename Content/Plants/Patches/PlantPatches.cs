@@ -20,6 +20,35 @@ namespace PvZReCoreLib.Content.Plants.Patches;
 [HarmonyPatch(typeof(Plant), nameof(Plant.PlantInitialize))]
 public class Plant_PlantInitialize_Patch
 {
+    private static int _failureLogs;
+
+    // Diagnostic only: names the seed when the game cannot build a plant's model. Such a plant stays
+    // on the board half-made and throws on every tick afterwards. A void finalizer does not swallow
+    // the exception.
+    public static void Finalizer(System.Exception __exception, Plant __instance, int theGridX, int theGridY,
+        SeedType theSeedType, SeedType theImitaterType)
+    {
+        if (__exception == null || _failureLogs >= 30)
+        {
+            return;
+        }
+
+        _failureLogs++;
+        string mode = "unknown";
+        try
+        {
+            var app = __instance.mApp;
+            mode = $"{app.GameMode} (versus {app.IsVersusMode()}, coop {app.IsCoopMode()}, I-Zombie {app.IsIZombieLevel()})";
+        }
+        catch (System.Exception)
+        {
+            // the plant may be too incomplete to ask
+        }
+
+        MelonLoader.MelonLogger.Warning($"[CoreLib][PlantInitFail] seed {theSeedType} ({(int)theSeedType}), imitater {theImitaterType} " +
+                                        $"({(int)theImitaterType}), tile ({theGridX},{theGridY}), mode {mode}: {__exception.Message.Split('\n')[0]}");
+    }
+
     public static void Postfix(ref Plant __instance)
     { 
         if (ReplantedGet.TreeStateManager().Active.name == "AmanacPlants")
@@ -222,6 +251,26 @@ public class Board_PostDeserialize_ReattachCustomPlantBehavior_Patch
 // int3 padding after the function = the je target + 4). Seven identical crash dumps, found via
 // the Windows minidumps (native crashes never reach the MelonLoader log). Hooking a larger caller
 // instead would avoid it; CustomPlantBehaviorController.IsSpiky() is currently unhooked.
+
+// Lets a custom plant be untouchable by projectiles (a burrowed Snap Pea). Postfix only: it runs after the game found a plant to hit,
+// and returns at once when there is none (the usual case), so it costs a null check per call. It never runs the native logic twice.
+[HarmonyPatch(typeof(Projectile), nameof(Projectile.FindCollisionTargetPlant))]
+public class Projectile_FindCollisionTargetPlant_Patch
+{
+    public static void Postfix(ref Plant __result)
+    {
+        var plant = __result;
+        if (plant == null || plant.mController == null || plant.mController.gameObject == null)
+        {
+            return;
+        }
+
+        if (plant.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController comp) && !comp.CanBeHitByProjectiles())
+        {
+            __result = null;
+        }
+    }
+}
 
 [HarmonyPatch(typeof(Zombie), nameof(Zombie.CanTargetPlant), new[] { typeof(Plant), typeof(ZombieAttackType) })]
 public class Zombie_CanTargetPlant_Patch

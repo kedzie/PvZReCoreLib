@@ -142,7 +142,7 @@ public static class ZombieClipEffect
     }
 
     public static GameObject Spawn(Zombie zombie, GameObject prefab, string clip, float fallbackSeconds,
-        Vector3? fromWorld = null, float scale = 1f, Func<Vector3?> followFrom = null, float aimHeight = 0.5f)
+        Vector3? fromWorld = null, float scale = 1f, Func<Vector3?> followFrom = null, float aimHeight = 0.5f, float minLifetime = 0f)
     {
         try
         {
@@ -165,6 +165,15 @@ public static class ZombieClipEffect
                 float centerY = rect.y + rect.height / 2f;
                 target = controllerObject.transform.position
                          + new Vector3((centerX - zombie.mPosX) * world, -(centerY - zombie.mPosY) * world, 0f);
+            }
+            else if (aimHeight != 0.5f)
+            {
+                // The drawn bounds are not a reliable height scale (a beam aimed at 0.7 of them still landed at the zombie's
+                // feet in game), so a height other than the centre comes from the game's own body rect of the zombie, the same
+                // rect the plants' shots aim with: aimHeight 0 = feet, 1 = top of the rect (this engine's Y grows downward).
+                var bodyRect = zombie.GetZombieRect();
+                float bodyY = bodyRect.y + bodyRect.height * (1f - Mathf.Clamp01(aimHeight));
+                target.y = controllerObject.transform.position.y - (bodyY - zombie.mPosY) * world;
             }
 
             var holder = new GameObject("ZombieClipEffect");
@@ -228,7 +237,9 @@ public static class ZombieClipEffect
                 renderer.sortingOrder = baseOrder + (renderer.sortingOrder - lowest);
             }
 
-            float lifetime = UnityUtil.GetAnimatorClipLength(instance, clip, fallbackSeconds);
+            // minLifetime: an effect whose later clips the caller plays itself (the returned holder's first child is the instance,
+            // UnityUtil.PlayAnimatorState(instance, clip)) must outlive the first clip.
+            float lifetime = Math.Max(minLifetime, UnityUtil.GetAnimatorClipLength(instance, clip, fallbackSeconds));
             UnityEngine.Object.Destroy(holder, lifetime);
             return holder;
         }

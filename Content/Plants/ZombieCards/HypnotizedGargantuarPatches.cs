@@ -109,6 +109,80 @@ internal static class HypnotizedGargantuar
         return overlap >= MinOverlap || (overlap >= 0 && other.mIsEating);
     }
 
+    // An enemy zombie standing right against the Gargantuar (eating him, or just arrived) can sit in the gap between his body and the attack
+    // rect, or overlap it by less than MinOverlap: the game's search starts the smash for it but the hit test then misses it, over and over.
+    // So an enemy whose body touches the Gargantuar's body, with its centre ahead of his, always counts.
+    private static bool TouchesFront(Zombie garg, Zombie other)
+    {
+        var gargBody = garg.GetZombieRect();
+        var body = other.GetZombieRect();
+
+        int overlap = Il2CppReloaded.Gameplay.Common.GetRectOverlap(ref gargBody, ref body);
+        return overlap >= 0 && body.x + body.width * 0.5f > gargBody.x + gargBody.width * 0.5f;
+    }
+
+    private static bool IsEnemyInLane(Zombie garg, Zombie other)
+    {
+        return other != null
+            && other.Pointer != garg.Pointer
+            && other.mMindControlled != garg.mMindControlled
+            && other.mRow == garg.mRow
+            && !other.IsDeadOrDying()
+            && CanBeSmashed(other);
+    }
+
+    // What the other plants can hit: EffectedByDamage(Ground) is the shooters' test, and it is false for a zombie that is not on the lawn yet
+    // (still in the bushes at the right edge). The Gargantuar leaves those alone too: it would be unfair for him to stand at the edge
+    // and slam every zombie as it arrives. (Before, the game's own search started a smash for such a zombie and the hit then skipped it,
+    // so he swung at nothing for as long as it chewed on him.)
+    private static bool CanBeSmashed(Zombie other)
+    {
+        return other.EffectedByDamage(DamageRangeFlags.Ground);
+    }
+
+    // Walking: does he have anything to smash? The target the game's own search finds only counts when it is a zombie the smash can really
+    // hit, so a swing is never started for something the hit then skips.
+    internal static bool HasSmashTarget(Zombie garg)
+    {
+        Zombie target = null;
+        try
+        {
+            target = garg.FindZombieTarget();
+        }
+        catch (Exception)
+        {
+            // fall back to the touching test
+        }
+
+        if (target != null && IsEnemyInLane(garg, target))
+        {
+            return true;
+        }
+
+        return AnyEnemyTouchingFront(garg);
+    }
+
+    // Walking: is any enemy pressed against the Gargantuar's front (to start the smash even when the game's own search does not see it).
+    internal static bool AnyEnemyTouchingFront(Zombie garg)
+    {
+        var board = garg.mBoard;
+        if (board == null)
+        {
+            return false;
+        }
+
+        foreach (var entry in ZombieSnapshot.Items(board))
+        {
+            var other = entry.mItem;
+            if (IsEnemyInLane(garg, other) && TouchesFront(garg, other))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // The zombie-side SquishAllInSquare: hurt every enemy zombie in front of the Gargantuar.
     internal static void SmashEnemyZombies(Zombie garg)
     {
@@ -118,16 +192,22 @@ internal static class HypnotizedGargantuar
             return;
         }
 
+        // The zombie the game's own search finds is always hit: it is what started the smash.
+        IntPtr primary = IntPtr.Zero;
+        try
+        {
+            primary = garg.FindZombieTarget()?.Pointer ?? IntPtr.Zero;
+        }
+        catch (Exception)
+        {
+            // fall back to the rect tests below
+        }
+
         foreach (var entry in ZombieSnapshot.Items(board))
         {
             var other = entry.mItem;
-            if (other == null
-                || other.Pointer == garg.Pointer
-                || other.mMindControlled == garg.mMindControlled
-                || other.mRow != garg.mRow
-                || other.IsDeadOrDying()
-                || !other.EffectedByDamage(DamageRangeFlags.Ground)
-                || !InSmashRange(garg, other))
+            if (!IsEnemyInLane(garg, other)
+                || !(other.Pointer == primary || InSmashRange(garg, other) || TouchesFront(garg, other)))
             {
                 continue;
             }
@@ -285,7 +365,7 @@ public class Zombie_FindPlantTarget_MindControlledGargantuar_Patch
             else
             {
                 // Walking: start the smash when an enemy zombie is in range.
-                __result = __instance.FindZombieTarget() != null ? HypnotizedGargantuar.TruthyPlant(__instance) : null;
+                __result = HypnotizedGargantuar.HasSmashTarget(__instance) ? HypnotizedGargantuar.TruthyPlant(__instance) : null;
             }
         }
         finally
