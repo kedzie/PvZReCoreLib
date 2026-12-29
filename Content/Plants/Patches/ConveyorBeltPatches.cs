@@ -81,14 +81,14 @@ internal static class ConveyorSettings
 
         try
         {
-            (_bloomPlants, _bloomZombies, _bloomSpeed) = ConveyorBloomEngine.Register(mod, _plantChance?.Value ?? PlantDefault, _zombieChance?.Value ?? ZombieDefault, _beltSpeed?.Value ?? SpeedDefault,
+            (_bloomPlants, _bloomZombies, _bloomSpeed) = CoreLibBloomEngine.Register(mod, _plantChance?.Value ?? PlantDefault, _zombieChance?.Value ?? ZombieDefault, _beltSpeed?.Value ?? SpeedDefault,
                 value => WriteBack(_plantChance, value), value => WriteBack(_zombieChance, value), value => WriteBack(_beltSpeed, value));
 
             // Bring the file in line with what the menu holds from the start (BloomEngine keeps its own saved value).
             WriteBack(_plantChance, _bloomPlants());
             WriteBack(_zombieChance, _bloomZombies());
             WriteBack(_beltSpeed, _bloomSpeed());
-            MelonLogger.Msg("[CoreLib] BloomEngine found - the conveyor belt settings are in its mod menu.");
+            MelonLogger.Msg("[CoreLib] BloomEngine found - the conveyor belt and Vasebreaker settings are in its mod menu.");
         }
         catch (Exception e)
         {

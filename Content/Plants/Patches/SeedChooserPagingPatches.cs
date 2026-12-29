@@ -541,7 +541,7 @@ public static class SeedChooserPaging
                     continue;
                 }
             }
-            bool isRealCustom = CustomContentRegistry.IsValidCustomPlantType(cs.mSeedType);
+            bool isRealCustom = CustomContentRegistry.IsSelectableCustomPlant(cs.mSeedType);
 
             // Zombie cards are offered in Versus by default. Only a card that explicitly opted out
             // (CustomZombieCardDefinition.m_allowInVersus = false) is dropped from the Versus chooser,

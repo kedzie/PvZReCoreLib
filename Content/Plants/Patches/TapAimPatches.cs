@@ -289,7 +289,8 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
 
             // (No line per press: every seed planted is one, and they used up the whole log budget before the interesting presses came.)
 
-            if (cursor == null || cursor.mCursorType != CursorType.PlantFromBank)
+            // A packet out of a Vasebreaker vase is a seed in hand too.
+            if (cursor == null || (cursor.mCursorType != CursorType.PlantFromBank && cursor.mCursorType != CursorType.PlantFromUsableCoin))
             {
                 return true;
             }
@@ -317,7 +318,8 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
                 return true;   // reloading: the game's "can't plant here" is the honest answer
             }
 
-            if (reason == PlantingReason.Ok)
+            // A ready aim plant fires rather than being fed by its own seed (it can be fed while it reloads).
+            if (reason == PlantingReason.Ok && !(aimReady && PlantTiles.WouldFeed(board, column, row, cursor.mType)))
             {
                 return true;   // the seed in hand really can go here (an upgrade, a pot ...): let the game plant it
             }
@@ -326,7 +328,15 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
             // plant just acts, and the seed stays in hand.
             if (aimPlant)
             {
-                board.ClearCursor(false, __instance.m_playerIndex);
+                if (cursor.mCursorType == CursorType.PlantFromUsableCoin)
+                {
+                    // Puts the vase's packet back on the lawn; clearing the cursor alone would lose it.
+                    board.RefreshSeedPacketFromCursor(__instance.m_playerIndex);
+                }
+                else
+                {
+                    board.ClearCursor(false, __instance.m_playerIndex);
+                }
             }
 
             int x = board.GridToPixelX(column, row) + HalfCellX;

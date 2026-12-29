@@ -137,6 +137,25 @@ public class RegistryBridge
         LoadAssetFromAssetBundle<Texture2D>(assetBundleKey, assetPath, textureCallback);
     }
     
+    // A seed packet picture, sized like the game's own (188 px wide at 100 px a unit), whatever the PNG's size.
+    // The menus ignore pixels per unit, but a packet lying on the lawn (a Vasebreaker vase's) is drawn in world
+    // units: at 1 px a unit it filled the screen.
+    public static void RegisterPacketSpriteFromAssetBundle(string assetBundleKey, string assetPath, string keyOverride)
+    {
+        Action<Texture2D> textureCallback = (Texture2D texture) =>
+        {
+            Sprite sprite = Sprite.Create(
+                texture,
+                new Rect(0, 0, texture.width, texture.height),
+                new Vector2(0.5f, 0.5f),
+                texture.width * 100f / 188f
+            );
+            PersistentStorage.Store(sprite);
+            RegisterObject(sprite, keyOverride);
+        };
+        LoadAssetFromAssetBundle<Texture2D>(assetBundleKey, assetPath, textureCallback);
+    }
+
     public static void RegisterAssetFromAssetBundle<T>(string assetBundleKey, string assetPath,
         Action<string> resultCallback = null, string keyOverride = null) where T : UnityEngine.Object
     {

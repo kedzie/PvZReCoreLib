@@ -31,7 +31,7 @@ public class CustomPlantBehaviorController : CustomBehaviorController
     
     private float launchCounterCache;
 
-    // Stackable plants (CustomPlantDefinition.m_maxStack > 1), see PlantStacking.cs.
+    // Stackable plants (CustomPlantDefinition.m_maxStack > 1), see PlantTiles.cs.
     // bStackChecked: this plant's first update tick has run the "am I a duplicate planting that
     // must merge into the plant already on this tile" check. maxStackCache: m_maxStack, looked up
     // lazily (0 = not looked up yet).
@@ -40,6 +40,9 @@ public class CustomPlantBehaviorController : CustomBehaviorController
     // itself): its remaining update hooks for that tick are skipped.
     public bool bMergedAway = false;
     private int maxStackCache = 0;
+
+    // The running Plant Food burst of this plant, null normally (see PlantFood.cs).
+    public PlantFoodEffect ActivePlantFood;
 
     #endregion
     
@@ -59,8 +62,8 @@ public class CustomPlantBehaviorController : CustomBehaviorController
     
     // 1..m_maxStack: how many plantings this plant is made of (Peapod: its number of heads).
     // Always 1 for a plant that is not stackable. The value lives in the native Plant (mTargetX,
-    // see PlantStacking) so it is saved with the board and survives a save/load.
-    public int StackCount => PlantStacking.GetStackCount(Plant, MaxStack);
+    // see PlantTiles) so it is saved with the board and survives a save/load.
+    public int StackCount => PlantTiles.StackCount(Plant, MaxStack);
 
     public int MaxStack
     {
@@ -256,10 +259,33 @@ public class CustomPlantBehaviorController : CustomBehaviorController
         return false;
     }
 
+    internal bool bLeftPlay;
+
+    internal void LeavePlay()
+    {
+        if (!bLeftPlay)
+        {
+            bLeftPlay = true;
+            OnLeftPlay();
+        }
+    }
+
+    // The board left play while this plant stands on it: a Survival round is over (plants stay for the next), or the level
+    // is. Called once. Whatever is not part of the plant itself goes here: a Plant Food burst, loose art.
+    public virtual void OnLeftPlay()
+    {
+        if (ActivePlantFood is { OutlastsPlay: false })
+        {
+            PlantFood.Stop(this);
+        }
+    }
+
     public override void Reset()
     {
         base.Reset();
 
+        PlantFood.Stop(this);
+        bLeftPlay = false;
         bMintEffectActive = false;
         bLaunchCounterFiredThisFrame = false;
         bStackChecked = false;
@@ -323,6 +349,15 @@ public class CustomPlantBehaviorController : CustomBehaviorController
 
     public void PlayAnimation(string animation)
     {
+        // The engine's own playback throws on "idle" for a custom plant (IndexOutOfRangeException in Spine's GetCurrent),
+        // once per call: thousands of log lines from a plant that asks on every check. "idle" means the plant's resting
+        // pose, so it is never passed on; the skin's Animator goes back to its default state instead.
+        if (animation == "idle")
+        {
+            ReturnToDefaultState();
+            return;
+        }
+
         IsExecutingOwnPlayAnimation = true;
         try
         {
@@ -331,6 +366,23 @@ public class CustomPlantBehaviorController : CustomBehaviorController
         finally
         {
             IsExecutingOwnPlayAnimation = false;
+        }
+    }
+
+    // The skin's Animator back to its default state (the idle of every plant whose default clip is its idle).
+    public void ReturnToDefaultState()
+    {
+        var owner = Plant?.mController;
+        if (owner == null)
+        {
+            return;
+        }
+
+        var skin = owner.AnimationController?.gameObject.transform.Find("SpriteRendererSkin/anim");
+        var animator = skin != null ? skin.GetComponent<Animator>() : owner.gameObject.GetComponentInChildren<Animator>();
+        if (animator != null && animator.enabled && !animator.GetCurrentAnimatorStateInfo(0).IsName("idle"))
+        {
+            animator.Rebind();
         }
     }
 
@@ -406,30 +458,46 @@ public class CustomPlantBehaviorController : CustomBehaviorController
 [HarmonyPatch(typeof(Plant), nameof(Plant.Update))]
 public class Plant_PlantUpdate_Patch
 {
+    // The game calls Plant.Update in the seed chooser between Survival rounds (and level intros) too, and returns at
+    // once there. A patch runs anyway: custom plants saw the preview zombies on the street and attacked them.
+    public static bool IsOutOfPlay(Plant plant)
+    {
+        return plant.mIsOnBoard && plant.mApp != null && plant.mApp.GameScene != GameScenes.Playing;
+    }
+
     public static bool Prefix(ref Plant __instance)
     {
         if(__instance.mController == null || __instance.mController.gameObject == null)
         {
             return true;
         }
+
+        if (IsOutOfPlay(__instance))
+        {
+            if (__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController waiting))
+            {
+                waiting.LeavePlay();
+            }
+
+            return true;
+        }
         
         if(__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController customPlantBehavior))
         {
-            // First tick of a stackable plant: a duplicate planting on an occupied tile merges
-            // into the plant that is already there and removes itself (never runs as a plant).
+            customPlantBehavior.bLeftPlay = false;
+
+            // First tick: a plant planted onto the same plant (a stack, a nut repair, Plant Food) hands itself over to the one
+            // that is there and never runs (PlantTiles.cs).
             if (!customPlantBehavior.bStackChecked)
             {
                 customPlantBehavior.bStackChecked = true;
-                if (PlantStacking.TryMergeIntoExisting(customPlantBehavior))
+                if (PlantTiles.Resolve(customPlantBehavior))
                 {
                     return false;
                 }
 
-                // A nut planted on a damaged twin heals it and is spent (CustomPlantDefinition.m_healsOnReplant).
-                if (PlantRepair.TryHealExisting(customPlantBehavior))
-                {
-                    return false;
-                }
+                // Armour from an earlier Plant Food, kept with the plant (a restored save).
+                PlantFood.TryResume(customPlantBehavior);
             }
 
             return customPlantBehavior.PrePlantUpdate();
@@ -440,7 +508,7 @@ public class Plant_PlantUpdate_Patch
     
     public static void Postfix(ref Plant __instance)
     {
-        if(__instance.mController == null || __instance.mController.gameObject == null)
+        if(__instance.mController == null || __instance.mController.gameObject == null || IsOutOfPlay(__instance))
         {
             return;
         }
@@ -450,6 +518,16 @@ public class Plant_PlantUpdate_Patch
             if (customPlantBehavior.bMergedAway)
             {
                 return;
+            }
+
+            // A Plant Food burst holds the plant's own behaviour; a lasting effect only adds to it.
+            if (customPlantBehavior.ActivePlantFood is { } food)
+            {
+                PlantFood.Tick(customPlantBehavior);
+                if (food.HoldsPlant)
+                {
+                    return;
+                }
             }
 
             customPlantBehavior.PostPlantUpdate();
@@ -469,7 +547,7 @@ public class Plant_PlantProductionUpdate_Patch
         
         if(__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController customPlantBehavior))
         {
-            return customPlantBehavior.PreUpdateProduction();
+            return customPlantBehavior.ActivePlantFood is not { HoldsPlant: true } && customPlantBehavior.PreUpdateProduction();
         }
 
         return true;
@@ -484,7 +562,10 @@ public class Plant_PlantProductionUpdate_Patch
         
         if(__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController customPlantBehavior))
         {
-            customPlantBehavior.PostUpdateProduction();
+            if (customPlantBehavior.ActivePlantFood is not { HoldsPlant: true })
+            {
+                customPlantBehavior.PostUpdateProduction();
+            }
         }
     }
 }
@@ -501,7 +582,7 @@ public class Plant_PlantShooterUpdate_Patch
         
         if(__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController customPlantBehavior))
         {
-            return customPlantBehavior.PreUpdateShooter();
+            return customPlantBehavior.ActivePlantFood is not { HoldsPlant: true } && customPlantBehavior.PreUpdateShooter();
         }
 
         return true;
@@ -516,7 +597,10 @@ public class Plant_PlantShooterUpdate_Patch
         
         if(__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController customPlantBehavior))
         {
-            customPlantBehavior.PostUpdateShooter();
+            if (customPlantBehavior.ActivePlantFood is not { HoldsPlant: true })
+            {
+                customPlantBehavior.PostUpdateShooter();
+            }
         }
     }
 }

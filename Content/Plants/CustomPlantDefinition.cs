@@ -32,36 +32,39 @@ public class CustomPlantDefinition : PlantDefinition
     // Board_CanPlantAt_RequiresGround_Patch in PlantPatches.cs).
     public bool m_requiresGround = false;
 
+
     // A plant that makes no sense on a roof level: one that has to burrow into real ground, or that shoots or
     // rolls straight along the lane, where the roof's slope stops it (lobbers are fine). Conveyor belts do not
     // drop it while the level has a roof (the Dr. Zomboss fight, for one). A plant with m_requiresGround is
     // treated the same way. It does not stop the plant being planted by hand.
     public bool m_notOnRoof = false;
 
-    // Stackable plant (PvZ2 "CanPlantAgainToUpgrade", e.g. Peapod): how many times this plant may
-    // be planted on the SAME tile, each planting merging into the existing plant instead of
-    // being a second plant. 1 = not stackable (default). See PlantStacking.cs for the mechanism;
-    // the controller reads the current count from CustomPlantBehaviorController.StackCount and is
-    // told about each merge through OnStackedOn.
+    // Never comes out of a Vasebreaker vase: it makes or spends sun, which a vase level does not have (see
+    // Patches/VasebreakerPatches.cs). It does not stop the plant being planted by hand.
+    public bool m_notInVase = false;
+
+    // --- sharing a tile (all of it is read by PlantTiles) -------------------------------------------------------------
+
+    // Does the plant fill its tile, and if not which layer is it in (see TileLayer)? m_layer is what a planting gets;
+    // LayerOf may answer differently for a plant in another state (Bombegranate's seed clusters are Ground).
+    public TileLayer m_layer = TileLayer.Fill;
+
+    public virtual TileLayer LayerOf(Plant plant)
+    {
+        return m_layer;
+    }
+
+    // Planting it on itself: stacks up to this many (PvZ2 "CanPlantAgainToUpgrade", e.g. Peapod; 1 = not stackable; the
+    // controller reads StackCount and hears OnStackedOn)...
     public int m_maxStack = 1;
 
-    // Wall-nut first aid for a custom nut: planting the same plant on a damaged one of its own kind (health
-    // below two thirds, the point where a nut shows cracks) heals it to full instead of being refused, and the
-    // seed is spent. Native Wall-nut / Tall-nut do the same. See PlantRepair.cs.
+    // ...or repairs a damaged one (Wall-nut first aid: health below two thirds). Otherwise, or when neither applies, it is
+    // Plant Food if one is registered (PlantFood.Register).
     public bool m_healsOnReplant = false;
 
-    // A plant that goes ON TOP of another plant (PvZ2 "armor" layer, e.g. Pea Vine): it may be planted on a tile
-    // that already holds any other plant, and stays a separate plant of its own there (zombies chew through
-    // whichever they reach first). Only one such plant per tile. See PlantRepair.cs.
-    public bool m_plantsOnTopOfPlant = false;
-
-    // Whether this particular plant sits in the "on top" layer (see m_plantsOnTopOfPlant): any plant may then be planted on a
-    // tile that holds only such plants. Defaults to the flag; a definition overrides it when only SOME of its plants are layer
-    // plants (Bombegranate's seed clusters are Bombegranates in a seed state that the player cannot plant on top of anything).
-    public virtual bool IsLayerPlant(Plant plant)
-    {
-        return m_plantsOnTopOfPlant;
-    }
+    // A plant only another plant makes (a force field's segment): never offered in the seed chooser, the almanac, a conveyor
+    // belt or a vase.
+    public bool m_internal = false;
 
     // A nut (Wall-nut, Tall-nut and the like): zombies that need a nut to act on - the Ladder
     // Zombie places its ladder on one - treat this plant as a Wall-nut for that. The game keys
@@ -127,7 +130,7 @@ public class CustomPlantDefinition : PlantDefinition
     public void SetSeedPacketImage(string assetBundleId, string assetPath)
     {
         m_plantImage = PersistentStorage.Store(new AssetReferenceSprite(Guid.NewGuid().ToString()));
-        RegistryBridge.RegisterSpriteFromAssetBundle(assetBundleId, assetPath, keyOverride: m_plantImage.m_AssetGUID);
+        RegistryBridge.RegisterPacketSpriteFromAssetBundle(assetBundleId, assetPath, m_plantImage.m_AssetGUID);
     }
     
     public void SetPreviewImage(string assetBundleId, string assetPath)

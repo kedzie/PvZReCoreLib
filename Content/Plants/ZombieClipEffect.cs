@@ -45,6 +45,28 @@ public static class ZombieClipEffect
         return SpawnAtWorld(prefab, controllerObject.transform.position, lifetime, clip, scale);
     }
 
+    // SpawnHit for something that hits again and again (a haunting's pulses): a zombie still showing the last copy
+    // gets no new one. Without this, several such plants over a crowd made hundreds of copies a second.
+    public static void SpawnHitOnce(Zombie zombie, GameObject prefab, float lifetime, string clip = null)
+    {
+        var controllerObject = zombie?.mController?.gameObject;
+        if (controllerObject == null)
+        {
+            return;
+        }
+
+        var slot = controllerObject.GetComponent<ZombieHitSlot>();
+        if (slot == null)
+        {
+            slot = controllerObject.AddComponent<ZombieHitSlot>();
+        }
+
+        if (slot.Current == null)
+        {
+            slot.Current = SpawnHit(zombie, prefab, lifetime, clip);
+        }
+    }
+
     // The same at any world position (e.g. at a projectile).
     public static GameObject SpawnAtWorld(GameObject prefab, Vector3 position, float lifetime, string clip = null, float scale = 1f)
     {
@@ -66,6 +88,43 @@ public static class ZombieClipEffect
 
         UnityEngine.Object.Destroy(instance, lifetime);
         return instance;
+    }
+
+    // A pivot object holding a copy of a prefab with its drawn art centred on the pivot, for a thing the caller moves and spins
+    // itself (a thrown or falling shot). 'scale' is the copy's world scale. The caller destroys it.
+    public static GameObject CreateCentred(GameObject prefab, float scale, int sortingOrder)
+    {
+        if (prefab == null)
+        {
+            return null;
+        }
+
+        var pivot = new GameObject("CentredArt");
+        var instance = UnityEngine.Object.Instantiate(prefab, pivot.transform, false);
+        instance.SetActive(true);
+        instance.transform.localPosition = Vector3.zero;
+        instance.transform.localScale = new Vector3(scale, scale, 1f);
+        foreach (var animator in instance.GetComponentsInChildren<Animator>(true))
+        {
+            animator.Update(0f);
+        }
+
+        var renderers = instance.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length > 0)
+        {
+            var bounds = renderers[0].bounds;
+            if (bounds.size.sqrMagnitude > 0f && bounds.center.sqrMagnitude < 1e10f)
+            {
+                instance.transform.localPosition = -(bounds.center - instance.transform.position);
+            }
+
+            foreach (var renderer in renderers)
+            {
+                renderer.sortingOrder = sortingOrder;
+            }
+        }
+
+        return pivot;
     }
 
     // Puts a link's holder between two points: centred on them, rotated to point from 'from' to 'target', stretched along its
@@ -248,6 +307,17 @@ public static class ZombieClipEffect
             MelonLogger.Error($"[CoreLib] Zombie clip effect failed: {e}");
             return null;
         }
+    }
+}
+
+// The hit effect a zombie is showing (ZombieClipEffect.SpawnHitOnce).
+[RegisterTypeInIl2Cpp]
+public class ZombieHitSlot : MonoBehaviour
+{
+    public GameObject Current;
+
+    public ZombieHitSlot(IntPtr pointer) : base(pointer)
+    {
     }
 }
 

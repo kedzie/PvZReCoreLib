@@ -21,6 +21,9 @@ public class CustomContentRegistry
     
     private static Dictionary<SeedType, AlmanacEntryData> _customAlmanacEntries = new ();
     
+    private static readonly HashSet<SeedType> _internalPlantTypes = new ();
+    private static readonly HashSet<SeedType> _shieldPlantTypes = new ();
+
     public static PlantDefinition EmptyPlantDefinition;
     public static ZombieDefinition EmptyZombieDefinition;
     
@@ -121,6 +124,16 @@ public class CustomContentRegistry
 
         _customPlantDefinitions[plantData.SeedType] = plantData;
 
+        if (plantData.m_internal)
+        {
+            _internalPlantTypes.Add(plantData.SeedType);
+        }
+
+        if (plantData.m_layer == TileLayer.Shield)
+        {
+            _shieldPlantTypes.Add(plantData.SeedType);
+        }
+
         MelonLoader.MelonLogger.Msg($"[CoreLib] Registered custom plant '{plantData.m_plantName}' ({plantData.GetType().Name}) as SeedType {(int)plantData.SeedType}.");
 
         var almanacData = PersistentStorage.Store(ScriptableObject.CreateInstance<CustomAlmanacEntryData>());
@@ -135,9 +148,22 @@ public class CustomContentRegistry
         return _customPlantDefinitions.ContainsKey(seedType);
     }
     
+    // The plants a player can be offered (chooser, almanac, belts, vases): not those only another plant makes.
     public static HashSet<SeedType> GetAllCustomPlantTypes()
     {
-        return new HashSet<SeedType>(_customPlantDefinitions.Keys);
+        return new HashSet<SeedType>(_customPlantDefinitions.Keys.Where(seedType => !_internalPlantTypes.Contains(seedType)));
+    }
+
+    public static bool IsSelectableCustomPlant(SeedType seedType)
+    {
+        return IsValidCustomPlantType(seedType) && !_internalPlantTypes.Contains(seedType);
+    }
+
+    internal static bool HasShieldPlants => _shieldPlantTypes.Count > 0;
+
+    internal static bool IsShieldPlant(SeedType seedType)
+    {
+        return _shieldPlantTypes.Contains(seedType);
     }
     
     public static int GetHighestCustomPlantTypeValue()

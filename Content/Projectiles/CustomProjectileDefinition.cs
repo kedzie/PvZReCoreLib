@@ -155,6 +155,7 @@ public class CustomProjectileBehaviorController : CustomBehaviorController
     {
         base.Reset();
         roofBaselineCaptured = false;
+        MotionOverride = null;
     }
 
     // Just before the first native Update, i.e. after the plant has applied its own spawn offsets.
@@ -183,7 +184,7 @@ public class CustomProjectileBehaviorController : CustomBehaviorController
 
     public void CheckRoofCrash()
     {
-        if (!roofBaselineCaptured || Projectile.mDead)
+        if (!roofBaselineCaptured || Projectile.mDead || MotionOverride != null)
         {
             return;
         }
@@ -213,6 +214,10 @@ public class CustomProjectileBehaviorController : CustomBehaviorController
     public Action PostUpdateEvent;
     public virtual void PostUpdate() { PostUpdateEvent?.Invoke(); }
     
+    // A shot flown by code (e.g. a Plant Food volley): when set it replaces the projectile's own motion each tick. The return
+    // value is PreUpdateNormalMotion's (false = no native motion).
+    public Func<bool> MotionOverride;
+
     public Action PreUpdateNormalMotionEvent;
     public virtual bool PreUpdateNormalMotion() { PreUpdateNormalMotionEvent?.Invoke(); return true; }
     public Action PostUpdateNormalMotionEvent;
@@ -320,7 +325,9 @@ public class Projectile_UpdateMotion_Patch
 
         if(__instance.mController.gameObject.TryGetComponent(out CustomProjectileBehaviorController customProjectileBehavior))
         {
-            return customProjectileBehavior.PreUpdateNormalMotion();
+            return customProjectileBehavior.MotionOverride != null
+                ? customProjectileBehavior.MotionOverride()
+                : customProjectileBehavior.PreUpdateNormalMotion();
         }
 
         return true;

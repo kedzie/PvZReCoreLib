@@ -2,6 +2,7 @@
 using Il2CppReloaded.Services;
 using MelonLoader;
 using PvZReCoreLib.Content.Plants;
+using PvZReCoreLib.Content.Plants.Behavior;
 using PvZReCoreLib.Content.Projectiles;
 using UnityEngine;
 
@@ -59,7 +60,20 @@ public class AnimationScripts : MonoBehaviour
     public void ExecuteAttack()
     {
         PlantExtension ple = PlantExtension.GetExtension<PlantExtension>(GetMainGameObject());
-        ple?.CustomBehaviorController?.OnAnimationAttackEvent();
+        var controller = ple?.CustomBehaviorController;
+        // A looping attack clip goes on playing in the seed chooser: no attacks from there.
+        if (ple != null && ple.source != null && Plant_PlantUpdate_Patch.IsOutOfPlay(ple.source))
+        {
+            return;
+        }
+
+        if (controller?.ActivePlantFood is { HoldsPlant: true })
+        {
+            controller.ActivePlantFood.OnAttackEvent();
+            return;
+        }
+
+        controller?.OnAnimationAttackEvent();
     }
 
     public void OwnerDie()

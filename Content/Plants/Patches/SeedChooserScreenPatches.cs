@@ -39,7 +39,7 @@ public partial class SeedChooserScreen_CustomSeedsPatch
         {
             ChosenSeed customSeed = new ChosenSeed();
             customSeed.mSeedType = (SeedType)i;
-            bool isValid = CustomContentRegistry.IsValidCustomPlantType((SeedType)i);
+            bool isValid = CustomContentRegistry.IsSelectableCustomPlant((SeedType)i);
             customSeed.mSeedState = isValid ? ChosenSeedState.SeedInChooser : ChosenSeedState.SeedPacketHidden;
             customSeed.mImitaterType = SeedType.None;
             if (isValid)
@@ -77,7 +77,7 @@ public partial class SeedChooserScreen_CustomSeedsPatch
             {
                 ChosenSeed customSeed = new ChosenSeed();
                 customSeed.mSeedType = (SeedType)i;
-                customSeed.mSeedState = CustomContentRegistry.IsValidCustomPlantType((SeedType)i) ? ChosenSeedState.SeedInChooser : ChosenSeedState.SeedPacketHidden;
+                customSeed.mSeedState = CustomContentRegistry.IsSelectableCustomPlant((SeedType)i) ? ChosenSeedState.SeedInChooser : ChosenSeedState.SeedPacketHidden;
                 customSeed.mImitaterType = SeedType.None;
 
                 // Calculate position in grid (7 or 8 columns, multiple rows)

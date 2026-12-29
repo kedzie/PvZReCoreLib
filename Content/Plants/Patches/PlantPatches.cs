@@ -257,8 +257,19 @@ public class Board_PostDeserialize_ReattachCustomPlantBehavior_Patch
 [HarmonyPatch(typeof(Projectile), nameof(Projectile.FindCollisionTargetPlant))]
 public class Projectile_FindCollisionTargetPlant_Patch
 {
-    public static void Postfix(ref Plant __result)
+    public static void Postfix(Projectile __instance, ref Plant __result)
     {
+        // A shield takes what would have hit a plant on its tile, and stops a zombie's shot even where it stands alone.
+        if (__result != null)
+        {
+            __result = PlantTiles.ShieldAt(__result.mBoard, __result.mPlantCol, __result.mRow) ?? __result;
+        }
+        else if (CustomContentRegistry.HasShieldPlants
+                 && __instance.mProjectileType is ProjectileType.ZombiePea)
+        {
+            __result = PlantTiles.ShieldInPath(__instance.mBoard, __instance.mRow, __instance.mPosX);
+        }
+
         var plant = __result;
         if (plant == null || plant.mController == null || plant.mController.gameObject == null)
         {
@@ -287,7 +298,19 @@ public class Zombie_CanTargetPlant_Patch
     {
         __state = SeedType.None;
 
-        if (thePlant == null || thePlant.mController == null || thePlant.mController.gameObject == null)
+        if (thePlant == null)
+        {
+            return true;
+        }
+
+        // A shield on the tile is eaten first, and nothing behind it can be (PlantTiles.cs).
+        if (PlantTiles.TryShieldRule(thePlant, theAttackType, out bool shieldRule))
+        {
+            __result = shieldRule;
+            return false;
+        }
+
+        if (thePlant.mController == null || thePlant.mController.gameObject == null)
         {
             return true;
         }
@@ -333,12 +356,33 @@ public class Plant_Squish_Patch
 {
     public static bool Prefix(Plant __instance)
     {
-        if (__instance == null || __instance.mDead || __instance.mController == null || __instance.mController.gameObject == null)
+        if (__instance == null || __instance.mDead)
         {
             return true;
         }
 
-        if (!__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController comp) || comp.CanBeSquished())
+        // A shield on the tile takes the smash or crush alone (PlantTiles.cs).
+        if (PlantTiles.Spares(__instance))
+        {
+            return false;
+        }
+
+        if (__instance.mController == null || __instance.mController.gameObject == null)
+        {
+            return true;
+        }
+
+        if (!__instance.mController.gameObject.TryGetComponent(out CustomPlantBehaviorController comp))
+        {
+            return true;
+        }
+
+        if (comp.ActivePlantFood != null && comp.ActivePlantFood.TryAbsorbSquish())
+        {
+            return false;
+        }
+
+        if (comp.CanBeSquished())
         {
             return true;
         }

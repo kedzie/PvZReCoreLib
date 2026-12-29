@@ -3,6 +3,8 @@ using Il2CppReloaded;
 using Il2CppReloaded.Characters;
 using Il2CppReloaded.Gameplay;
 using Il2CppReloaded.Services;
+using Il2CppSource.Controllers;
+using MelonLoader;
 using PvZReCoreLib.Content.Common.Skins.SkinDataTypes;
 using PvZReCoreLib.Content.Common.Skins.SkinDataTypes.subtypes;
 using PvZReCoreLib.Content.Plants;
@@ -67,6 +69,33 @@ public class SkinRegistry
 [HarmonyPatch(typeof(CharacterSkinController), nameof(CharacterSkinController.SetCurrentSkin))]
 public class CustomSkinRegistry_SetCurrentSkin_Patch
 {
+    private static int _namelessSkinReports;
+
+    // The game looks m_currentSkin up in a dictionary and throws on null. Blank it (the lookup then
+    // just misses) and say which object it was.
+    public static void Prefix(CharacterSkinController __instance)
+    {
+        if (__instance.m_currentSkin != null)
+        {
+            return;
+        }
+
+        __instance.m_currentSkin = "";
+
+        if (_namelessSkinReports >= 25)
+        {
+            return;
+        }
+        _namelessSkinReports++;
+
+        var transform = __instance.transform;
+        var parent = transform.parent;
+        var controller = __instance.GetComponentInParent<ReloadedController>();
+        MelonLogger.Warning($"[CoreLib] Skin with no name ({_namelessSkinReports}/25): object '{transform.name}', " +
+                            $"parent '{(parent != null ? parent.name : "none")}', root '{transform.root.name}', " +
+                            $"controller '{(controller != null ? controller.GetIl2CppType().Name : "none")}'");
+    }
+
     public static void Postfix(CharacterSkinController __instance)
     {
         var extension = PlantExtension.GetOrCreateExtension<PlantExtension>(__instance.gameObject);

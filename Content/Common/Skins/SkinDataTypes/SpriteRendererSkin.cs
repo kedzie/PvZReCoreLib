@@ -71,6 +71,12 @@ public abstract class SpriteRendererSkin : SkinType
         var existingChild = obj.transform.Find("SpriteRendererSkin");
         if (existingChild != null && existingChild.gameObject != null)
         {
+            // Destroy only takes effect at the end of the frame, and the next skin re-runs
+            // InitSorting before then. Detach first, or the game's draw-order list keeps the dying
+            // renderer and Renderer.set_sortingOrder throws on every Update afterwards (seen on
+            // reused projectiles).
+            existingChild.gameObject.SetActive(false);
+            existingChild.SetParent(null, false);
             UnityEngine.Object.Destroy(existingChild.gameObject);
         }
     }

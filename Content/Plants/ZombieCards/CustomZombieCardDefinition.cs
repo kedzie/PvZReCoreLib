@@ -335,7 +335,8 @@ public class CustomZombieCardDefinition : CustomPlantDefinition
             // Unity's texture origin is the bottom-left corner, the PNG's row tops are measured from the top.
             var rect = new Rect(VersusPlusColumnLeft[column], sheet.height - VersusPlusRowTop[row] - VersusPlusCardHeight,
                 VersusPlusCardWidth, VersusPlusCardHeight);
-            var sprite = Sprite.Create(sheet, rect, new Vector2(0.5f, 0.5f), 1f);
+            // 100 px a unit like the game's own packets (see RegistryBridge.RegisterPacketSpriteFromAssetBundle).
+            var sprite = Sprite.Create(sheet, rect, new Vector2(0.5f, 0.5f), 100f);
             PersistentStorage.Store(sprite);
 
             m_plantImage = PersistentStorage.Store(new AssetReferenceSprite(Guid.NewGuid().ToString()));
