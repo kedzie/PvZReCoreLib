@@ -498,6 +498,7 @@ public class Plant_PlantUpdate_Patch
 
                 // Armour from an earlier Plant Food, kept with the plant (a restored save).
                 PlantFood.TryResume(customPlantBehavior);
+                PlantFood.Preload(customPlantBehavior);
             }
 
             return customPlantBehavior.PrePlantUpdate();

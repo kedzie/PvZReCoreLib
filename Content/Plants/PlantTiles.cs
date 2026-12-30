@@ -119,12 +119,6 @@ public static class PlantTiles
 
     // --- planting ---------------------------------------------------------------------------------------------------------
 
-    // True when planting 'seedType' on (col, row) would be Plant Food for the one there.
-    public static bool WouldFeed(Board board, int col, int row, SeedType seedType)
-    {
-        return ActionFor(Find(board, col, row, seedType)) == ReplantAction.Feed;
-    }
-
     // True when 'seedType' may go on a tile the native game calls occupied (PlantingReason.NotHere).
     public static bool CanPlant(Board board, int col, int row, SeedType seedType)
     {

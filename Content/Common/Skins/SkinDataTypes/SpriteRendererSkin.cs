@@ -34,13 +34,13 @@ public abstract class SpriteRendererSkin : SkinType
             // TODO maybe GC errors?
             var instance = UnityEngine.Object.Instantiate(skinGameObject, obj.transform, false);
             instance.SetName("SpriteRendererSkin");
-            instance.transform.localScale = ScaleOverride;
 
             // Defensive - ensures the skin is visible even if a future prefab/bundle change ever
             // saves it inactive; harmless no-op for already-active skins.
             instance.SetActive(true);
 
             instance.transform.Find("anim").gameObject.AddComponent<AnimationScripts>();
+            ApplyScale(instance.transform);
 
             // ReloadedController.InitSorting() only scans for Renderer components once, at Awake -
             // well before this async asset-bundle load finishes and the skin's own renderers exist.
@@ -64,6 +64,59 @@ public abstract class SpriteRendererSkin : SkinType
             }
         };
         RegistryBridge.LoadAssetFromAssetBundle<GameObject>(AssetBundleId, SkinPrefabId, onSkinLoaded);
+    }
+
+    protected virtual void ApplyScale(Transform skin)
+    {
+        skin.localScale = ScaleOverride;
+    }
+
+    // Resizes a skin about the middle of its drawn art, so the size never moves it. Shot art carries its height in an anchor far
+    // below the picture; scaled about that anchor, a bigger shot also flew higher.
+    public static void ScaleAboutArt(Transform skin, Vector3 scale)
+    {
+        if (skin.localScale == scale)
+        {
+            return;
+        }
+
+        var found = TryGetArtBounds(skin, out var before);
+        skin.localScale = scale;
+
+        if (found)
+        {
+            CentreArtOn(skin, before.center);
+        }
+        else
+        {
+            MelonLogger.Warning($"[CoreLib] '{skin.parent?.name}': no picture to centre on, scaled about its anchor");
+        }
+    }
+
+    // Where an object's picture is drawn. False when it has none.
+    public static bool TryGetArtBounds(Transform obj, out Bounds bounds)
+    {
+        var renderer = obj.GetComponentInChildren<SpriteRenderer>(true);
+        if (renderer != null && renderer.sprite == null)
+        {
+            // A prefab has no picture until its animation's first frame.
+            foreach (var animator in obj.GetComponentsInChildren<Animator>(true))
+            {
+                animator.Update(0f);
+            }
+        }
+
+        bounds = renderer != null ? renderer.bounds : default;
+        return bounds.size.sqrMagnitude > 0f && bounds.center.sqrMagnitude < 1e10f;
+    }
+
+    // Moves an object so the middle of its picture is on 'point' (world), wherever its anchor is.
+    public static void CentreArtOn(Transform obj, Vector3 point)
+    {
+        if (TryGetArtBounds(obj, out var bounds))
+        {
+            obj.position += point - bounds.center;
+        }
     }
 
     public override void CleanUpSkin(GameObject obj)

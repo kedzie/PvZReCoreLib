@@ -20,6 +20,11 @@ public class SpriteRendererProjectileSkin : SpriteRendererSkin, IProjectileSkin
 
     #region Methods
 
+    protected override void ApplyScale(Transform skin)
+    {
+        ScaleAboutArt(skin, ScaleOverride);
+    }
+
     public override void ApplySkin(GameObject obj)
     {
         base.ApplySkin(obj);

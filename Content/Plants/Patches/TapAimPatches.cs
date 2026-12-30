@@ -262,9 +262,9 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
         return result;
     }
 
-    // Returns false (skips the game's confirm handler) only in one case: a seed is in hand, the tile
-    // holds a click-to-fire plant that is ready, and the seed could not be planted there anyway. The
-    // game would then just play the "can't plant here" sound; we put the seed back and tap the plant.
+    // A controller always has a seed in hand, so on a click-to-fire plant the seed decides: one that can be put down there right
+    // now (its own: Plant Food; a pumpkin ...) is left to the game, anything else fires the plant. False skips the game's confirm
+    // handler, which would only have played the "can't plant here" sound.
     public static bool Prefix(GamepadCursorController __instance)
     {
         pressedWithEmptyCursor = false;
@@ -318,13 +318,12 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
                 return true;   // reloading: the game's "can't plant here" is the honest answer
             }
 
-            // A ready aim plant fires rather than being fed by its own seed (it can be fed while it reloads).
-            if (reason == PlantingReason.Ok && !(aimReady && PlantTiles.WouldFeed(board, column, row, cursor.mType)))
+            if (reason == PlantingReason.Ok && SeedReady(board, cursor, __instance.m_playerIndex))
             {
-                return true;   // the seed in hand really can go here (an upgrade, a pot ...): let the game plant it
+                return true;
             }
 
-            // A seed is in hand and cannot go on this tile. An aim plant takes the seed's place in the cursor (the red target); an instant
+            // The seed in hand is not going down here. An aim plant takes the seed's place in the cursor (the red target); an instant
             // plant just acts, and the seed stays in hand.
             if (aimPlant)
             {
@@ -358,6 +357,34 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
             MelonLoader.MelonLogger.Warning($"[CoreLib] Gamepad tap hook (prefix): {exception.Message}");
             return true;
         }
+    }
+
+    // Whether the seed in hand could be put down now: recharged, and enough sun. A vase's or a belt's packet always can.
+    private static bool SeedReady(Board board, CursorObject cursor, int playerIndex)
+    {
+        try
+        {
+            if (cursor.mCursorType != CursorType.PlantFromBank || board.HasConveyorBeltSeedBank())
+            {
+                return true;
+            }
+
+            var packets = board.SeedBanks[playerIndex].SeedPackets;
+            for (int i = 0; i < packets.Count; i++)
+            {
+                var packet = packets[i];
+                if (packet != null && packet.mPacketType == cursor.mType)
+                {
+                    return !packet.mRefreshing && board.CanTakeSunMoney(packet.GetCost(), playerIndex);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            MelonLoader.MelonLogger.Warning($"[CoreLib] Seed readiness unknown: {exception.Message}");
+        }
+
+        return true;
     }
 
     public static void Postfix(GamepadCursorController __instance)

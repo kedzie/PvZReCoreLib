@@ -52,6 +52,22 @@ public static class PlantFood
         }
     }
 
+    // Once for each planted plant: loads what its Plant Food will draw, so the first feed does not stall on the disk.
+    internal static void Preload(CustomPlantBehaviorController controller)
+    {
+        try
+        {
+            if (Effects.TryGetValue(controller.GetType().Name, out var factory))
+            {
+                factory().Preload();
+            }
+        }
+        catch (Exception e)
+        {
+            MelonLogger.Warning($"[CoreLib] Plant Food preload failed ({controller.GetType().Name}): {e.Message}");
+        }
+    }
+
     // True when planting this plant on itself would feed it now.
     public static bool CanFeed(CustomPlantBehaviorController controller)
     {
@@ -157,6 +173,11 @@ public abstract class PlantFoodEffect
 
     // The burst's own art, drawn in place of the plant's skin. Removed automatically when the effect ends.
     public PlantSkinOverlay Overlay;
+
+    // Loads the effect's art ahead of its first use (called on an effect that is then thrown away).
+    public virtual void Preload()
+    {
+    }
 
     public virtual void Begin()
     {
