@@ -27,15 +27,18 @@ internal static class ConveyorSettings
 {
     private const int PlantDefault = 25;
     private const int ZombieDefault = 10;
+    private const int ZombossDefault = 2;
     private const int SpeedDefault = 1;
 
     private static MelonPreferences_Entry<int> _plantChance;
     private static MelonPreferences_Entry<int> _zombieChance;
+    private static MelonPreferences_Entry<int> _zombossChance;
     private static MelonPreferences_Entry<int> _beltSpeed;
     private static MelonPreferences_Entry<bool> _roofRules;
     private static MelonPreferences_Category _category;
     private static Func<int> _bloomPlants;
     private static Func<int> _bloomZombies;
+    private static Func<int> _bloomZomboss;
     private static Func<int> _bloomSpeed;
 
     // Percent of the belt's drops that are replaced by a custom plant.
@@ -44,6 +47,9 @@ internal static class ConveyorSettings
     // Percent of the belt's drops that are replaced by a hypnotized zombie card. Whatever is left of the 100%
     // (after the custom plants) is the level's own drops.
     internal static int ZombieCardPercent => Clamp(_zombieChance?.Value ?? ZombieDefault);
+
+    // Percent of the belt's drops that are the hypnotized Dr. Zomboss card: a rare roll of its own.
+    internal static int ZombossPercent => Clamp(_zombossChance?.Value ?? ZombossDefault);
 
     // How many times faster the belt drops packets (1 = the game's own pace).
     internal static int BeltSpeed => Math.Max(1, Math.Min(100, _beltSpeed?.Value ?? SpeedDefault));
@@ -62,6 +68,7 @@ internal static class ConveyorSettings
 
             _plantChance = _category.CreateEntry("CustomPlantChance", PlantDefault, "Conveyor belt: percent (0-100) of the drops that are a custom plant (the Complete Collection's PvZ2 plants and any other mod's). 0 = never.");
             _zombieChance = _category.CreateEntry("ZombieCardChance", ZombieDefault, "Conveyor belt: percent (0-100) of the drops that are a hypnotized zombie card. 0 = never. What is left of the 100% after the custom plants and zombie cards is the level's own plants.");
+            _zombossChance = _category.CreateEntry("ZombossChance", ZombossDefault, "Conveyor belt: percent (0-100) of the drops that are the hypnotized Dr. Zomboss card. 0 = never. None drops while yours is on the lawn or his card is already on the belt.");
             _beltSpeed = _category.CreateEntry("BeltSpeed", SpeedDefault, "Conveyor belt: how many times faster packets drop (1-100). 1 = the game's own pace. Around 100 a packet drops every tick the belt has room.");
             _roofRules = _category.CreateEntry("RoofRules", true, "Conveyor belt: on a roof level, do not drop plants that cannot work there (straight shooters, ground plants).");
 
@@ -81,13 +88,14 @@ internal static class ConveyorSettings
 
         try
         {
-            (_bloomPlants, _bloomZombies, _bloomSpeed) = CoreLibBloomEngine.Register(mod, _plantChance?.Value ?? PlantDefault, _zombieChance?.Value ?? ZombieDefault, _beltSpeed?.Value ?? SpeedDefault,
-                value => WriteBack(_plantChance, value), value => WriteBack(_zombieChance, value), value => WriteBack(_beltSpeed, value));
+            (_bloomPlants, _bloomZombies, _bloomSpeed, _bloomZomboss) = CoreLibBloomEngine.Register(mod, _plantChance?.Value ?? PlantDefault, _zombieChance?.Value ?? ZombieDefault, _beltSpeed?.Value ?? SpeedDefault, _zombossChance?.Value ?? ZombossDefault,
+                value => WriteBack(_plantChance, value), value => WriteBack(_zombieChance, value), value => WriteBack(_beltSpeed, value), value => WriteBack(_zombossChance, value));
 
             // Bring the file in line with what the menu holds from the start (BloomEngine keeps its own saved value).
             WriteBack(_plantChance, _bloomPlants());
             WriteBack(_zombieChance, _bloomZombies());
             WriteBack(_beltSpeed, _bloomSpeed());
+            WriteBack(_zombossChance, _bloomZomboss());
             MelonLogger.Msg("[CoreLib] BloomEngine found - the conveyor belt and Vasebreaker settings are in its mod menu.");
         }
         catch (Exception e)
@@ -96,6 +104,7 @@ internal static class ConveyorSettings
             _bloomPlants = null;
             _bloomZombies = null;
             _bloomSpeed = null;
+            _bloomZomboss = null;
         }
     }
 
@@ -123,6 +132,7 @@ internal static class ConveyorBeltCustomPlants
     internal static bool Allowed;
     private static bool _roof;
     private static bool _pool;
+    private static Board _board;
 
     private static int _swapped;
 
@@ -133,6 +143,7 @@ internal static class ConveyorBeltCustomPlants
         Allowed = challenge.mApp == null || !challenge.mApp.IsWallnutBowlingLevel();
         _roof = false;
         _pool = true;
+        _board = challenge.mBoard;
         try
         {
             _roof = challenge.mBoard != null && challenge.mBoard.StageHasRoof();
@@ -172,6 +183,7 @@ internal static class ConveyorBeltCustomPlants
     {
         Active = false;
         Allowed = false;
+        _board = null;
     }
 
     // The custom plants and the zombie cards that may be dropped on this level.
@@ -185,7 +197,7 @@ internal static class ConveyorBeltCustomPlants
             // except the water-only ones on a level with no pool.
             if (definition?.TryCast<CustomZombieCardDefinition>() is { } card)
             {
-                if (card.m_placement == ZombieCardPlacement.Water && !_pool)
+                if (card.m_notInRandomPools || (card.m_placement == ZombieCardPlacement.Water && !_pool))
                 {
                     continue;
                 }
@@ -214,6 +226,12 @@ internal static class ConveyorBeltCustomPlants
 
         // Never replace a Flower Pot or a Lily Pad: on a roof or a pool level nothing can be planted without one.
         if (seedType == SeedType.Flowerpot || seedType == SeedType.Lilypad)
+        {
+            return;
+        }
+
+        // Dr. Zomboss has a rare roll of his own first; he is in neither of the groups below.
+        if (UnityEngine.Random.Range(0, 100) < ConveyorSettings.ZombossPercent && TryZomboss(ref seedType))
         {
             return;
         }
@@ -248,6 +266,45 @@ internal static class ConveyorBeltCustomPlants
         _swapped++;
         MelonLogger.Msg($"[CoreLib] Conveyor belt: custom plant {(int)picked} replaces seed {(int)seedType} (swap #{_swapped}).");
         seedType = picked;
+    }
+
+    // His card can only be planted while none of ours is on the board (HypnotizedPoolPatches), and one packet on the belt is enough: otherwise it would only block a slot.
+    private static bool TryZomboss(ref SeedType seedType)
+    {
+        if (_board == null || HypnotizedBossBite.FindBoss(_board, true) != null)
+        {
+            return false;
+        }
+
+        var card = SeedType.None;
+        foreach (var type in CustomContentRegistry.GetAllCustomPlantTypes())
+        {
+            if (CustomContentRegistry.GetCustomPlantDefinition(type)?.TryCast<CustomZombieCardDefinition>() is { m_zombieType: ZombieType.Boss })
+            {
+                card = type;
+                break;
+            }
+        }
+
+        var bank = _board.mSeedBank;
+        if (card == SeedType.None || bank == null)
+        {
+            return false;
+        }
+
+        int onBelt = bank.GetNumSeedsOnConveyorBelt();
+        for (int i = 0; i < onBelt; i++)
+        {
+            if (bank.SeedPackets[i]?.mPacketType == card)
+            {
+                return false;
+            }
+        }
+
+        _swapped++;
+        MelonLogger.Msg($"[CoreLib] Conveyor belt: Dr. Zomboss replaces seed {(int)seedType} (swap #{_swapped}).");
+        seedType = card;
+        return true;
     }
 }
 

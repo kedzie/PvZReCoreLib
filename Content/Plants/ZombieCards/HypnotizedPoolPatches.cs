@@ -146,6 +146,14 @@ public class Board_CanPlantAt_ZombieCardPlacement_Patch
             __result = __instance.GetTopPlantAt(theGridX, theGridY, PlantPriority.Any) == null ? PlantingReason.Ok : PlantingReason.NotHere;
         }
 
+        // Zomboss: one of ours on the board at a time. The enemy's may be there too.
+        if (card.m_zombieType == ZombieType.Boss && __result == PlantingReason.Ok
+            && HypnotizedBossBite.FindBoss(__instance, true) != null)
+        {
+            __result = PlantingReason.NotHere;
+            return;
+        }
+
         // Zomboni / Bobsled Team: they drive the whole lane, so not into a lane with water in it.
         if (card.m_avoidPoolRows && __result == PlantingReason.Ok && ZombieCardUtils.RowHasPool(__instance, theGridY))
         {

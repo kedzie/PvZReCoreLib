@@ -166,7 +166,7 @@ internal static class VasebreakerCustomSeeds
             var definition = CustomContentRegistry.GetCustomPlantDefinition(seedType);
             if (definition?.TryCast<CustomZombieCardDefinition>() is { } card)
             {
-                if (card.m_placement == ZombieCardPlacement.Water && !pool)
+                if (card.m_notInRandomPools || (card.m_placement == ZombieCardPlacement.Water && !pool))
                 {
                     continue;
                 }

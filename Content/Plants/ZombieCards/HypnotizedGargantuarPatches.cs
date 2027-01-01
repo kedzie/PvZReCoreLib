@@ -44,6 +44,9 @@ internal static class HypnotizedGargantuar
     internal const int SmashDamage = 1800;
     internal const DamageFlags SmashFlags = DamageFlags.HitsShieldAndBody | DamageFlags.DoesntLeaveBody;
 
+    // A smash that lands on Zomboss (face or feet, see HypnotizedBossBite).
+    private const int BossSmashDamage = 1500;
+
     // Horizontal overlap (px) the native FindZombieTarget needs before a zombie counts as hit.
     private const int MinOverlap = 20;
 
@@ -125,6 +128,8 @@ internal static class HypnotizedGargantuar
     {
         return other != null
             && other.Pointer != garg.Pointer
+            // Zomboss stands in no lane: he has his own reach test and damage (HypnotizedBossBite).
+            && other.mZombieType != ZombieType.Boss
             && other.mMindControlled != garg.mMindControlled
             && other.mRow == garg.mRow
             && !other.IsDeadOrDying()
@@ -159,7 +164,7 @@ internal static class HypnotizedGargantuar
             return true;
         }
 
-        return AnyEnemyTouchingFront(garg);
+        return AnyEnemyTouchingFront(garg) || HypnotizedBossBite.Reachable(garg) != null;
     }
 
     // Walking: is any enemy pressed against the Gargantuar's front (to start the smash even when the game's own search does not see it).
@@ -183,6 +188,17 @@ internal static class HypnotizedGargantuar
         return false;
     }
 
+    // A Gargantuar's smash on the other side's Zomboss, if he is in reach.
+    internal static void SmashZomboss(Zombie garg)
+    {
+        var boss = HypnotizedBossBite.Reachable(garg);
+        if (boss != null)
+        {
+            boss.TakeDamage(BossSmashDamage, SmashFlags);
+            HypnotizedBossBite.Hit(garg, boss, "smashes");
+        }
+    }
+
     // The zombie-side SquishAllInSquare: hurt every enemy zombie in front of the Gargantuar.
     internal static void SmashEnemyZombies(Zombie garg)
     {
@@ -191,6 +207,8 @@ internal static class HypnotizedGargantuar
         {
             return;
         }
+
+        SmashZomboss(garg);
 
         // The zombie the game's own search finds is always hit: it is what started the smash.
         IntPtr primary = IntPtr.Zero;

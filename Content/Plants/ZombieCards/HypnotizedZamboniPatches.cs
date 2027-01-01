@@ -62,6 +62,11 @@ internal static class HypnotizedZamboni
     internal const int CrushDamage = 1800;
     internal const int CrushCooldown = 100;
 
+    // Running into Zomboss (face or feet, see HypnotizedBossBite): once per Zomboni. The mark is kept in
+    // Zombie.mTargetCol, which a Zomboni does not use (ZombieInitialize sets it to -1).
+    private const int BossRamDamage = 2000;
+    private const int RammedZomboss = 9001;
+
     // The one hit a Gargantuar takes when he smashes a hypnotized Zomboni and it blows up in his face. 1800
     // is the game's own heavy-hit precedent (Cherry Bomb, Jalapeno, Squash: Plant.DoSquashDamage is
     // TakeDamage(1800, ...)), so a Gargantuar (3000 HP) is left with 1200 and a Red-eye one (6000) with
@@ -165,12 +170,20 @@ internal static class HypnotizedZamboni
             return;
         }
 
+        if (zomboni.mTargetCol != RammedZomboss && HypnotizedBossBite.Reachable(zomboni) is { } boss)
+        {
+            zomboni.mTargetCol = RammedZomboss;
+            boss.TakeDamage(BossRamDamage, HypnotizedGargantuar.SmashFlags);
+            HypnotizedBossBite.Hit(zomboni, boss, "runs into");
+        }
+
         var rect = zomboni.GetZombieAttackRect();
         var destroyed = new List<Zombie>();
 
         foreach (var other in LiveZombies(board))
         {
             if (other.Pointer == zomboni.Pointer
+                || other.mZombieType == ZombieType.Boss
                 || other.mMindControlled
                 || other.mRow != zomboni.mRow
                 || other.IsDeadOrDying()
@@ -246,6 +259,7 @@ internal static class HypnotizedZamboni
         foreach (var other in LiveZombies(board))
         {
             if (other.Pointer == vehicle.Pointer
+                || other.mZombieType == ZombieType.Boss
                 || other.mMindControlled
                 || other.mRow != vehicle.mRow
                 || other.IsDeadOrDying()
@@ -417,13 +431,16 @@ public class Zombie_FindPlantTarget_EnemyGargantuarSmashesZomboni_Patch
         if (Applies(__instance) && __instance.mZombiePhase == ZombiePhase.GargantuarSmashing)
         {
             HypnotizedZamboni.SmashZombonis(__instance);
+            HypnotizedGargantuar.SmashZomboss(__instance);
         }
     }
 
     public static void Postfix(Zombie __instance, ref Plant __result)
     {
+        // An enemy Gargantuar also swings for a hypnotized Zomboni or Zomboss in his reach.
         if (__result == null && Applies(__instance) && __instance.mZombiePhase != ZombiePhase.GargantuarSmashing
-            && HypnotizedZamboni.ZombonisInReach(__instance).Count > 0)
+            && (HypnotizedZamboni.ZombonisInReach(__instance).Count > 0
+                || (HypnotizedZomboss.Present && HypnotizedBossBite.Reachable(__instance) != null)))
         {
             __result = HypnotizedGargantuar.TruthyPlant(__instance);
         }
@@ -449,8 +466,38 @@ public class Zombie_UpdateReanim_MindControlledZamboni_Patch
 {
     private const float MirroredDrawShiftPx = -256f;
 
-    public static void Postfix(Zombie __instance)
+    // A hypnotized Zomboss (HypnotizedZomboss) is drawn mirrored about the lawn's centre, not about his own width
+    // (that would put him off the screen). So for the length of this call he does not count as mind-controlled, and
+    // the Postfix mirrors the picture the game built. (One patch class for this per-tick method, whatever it is for.)
+    public static void Prefix(Zombie __instance, out bool __state)
     {
+        __state = false;
+        if (__instance != null && __instance.mZombieType == ZombieType.Boss && __instance.mMindControlled)
+        {
+            __instance.mMindControlled = false;
+            __state = true;
+        }
+    }
+
+    // Always runs, even if the native code threw.
+    public static Exception Finalizer(Exception __exception, Zombie __instance, bool __state)
+    {
+        if (__state)
+        {
+            __instance.mMindControlled = true;
+        }
+
+        return __exception;
+    }
+
+    public static void Postfix(Zombie __instance, bool __state)
+    {
+        if (__state)
+        {
+            HypnotizedZomboss.MirrorDrawing(__instance);
+            return;
+        }
+
         if (!HypnotizedZamboni.IsMindControlledZomboni(__instance) || __instance.mController == null)
         {
             return;

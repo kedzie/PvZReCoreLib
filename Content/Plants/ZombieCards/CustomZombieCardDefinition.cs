@@ -75,6 +75,10 @@ public class CustomZombieCardDefinition : CustomPlantDefinition
     // Vehicles launch from the left edge of the lane of the tile they were planted on (column 0).
     public bool m_launchFromEdge = false;
 
+    // Not in the random pools of the conveyor belt or Vasebreaker (the Zomboss card; the belt gives it a rare
+    // roll of its own, ConveyorBeltPatches).
+    public bool m_notInRandomPools = false;
+
     // A horde card: besides its own zombie, the card conjures m_escortCount hypnotized zombies of
     // m_escortType behind it (spread over the lanes next to it) and, with m_announceHorde, flashes the
     // "huge wave" banner. Used by the Flag Zombie card ("a flag zombie leads a wave").
@@ -173,6 +177,7 @@ public class CustomZombieCardDefinition : CustomPlantDefinition
 
         m_avoidPoolRows = entry.AvoidPoolRows;
         m_launchFromEdge = entry.LaunchFromEdge;
+        m_notInRandomPools = entry.NotInRandomPools;
         m_placement = placement ?? entry.Placement;
         m_minCol = entry.MinCol;
         m_maxCol = entry.MaxCol > 0 ? entry.MaxCol : 8;

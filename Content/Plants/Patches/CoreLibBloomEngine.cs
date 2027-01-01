@@ -13,8 +13,8 @@ namespace PvZReCoreLib.Content.Plants.Patches;
 internal static class CoreLibBloomEngine
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
-    internal static (Func<int> chance, Func<int> zombieShare, Func<int> speed) Register(MelonMod mod, int plantDefault, int zombieDefault, int speedDefault,
-        Action<int> plantApplied, Action<int> zombieApplied, Action<int> speedApplied)
+    internal static (Func<int> chance, Func<int> zombieShare, Func<int> speed, Func<int> zomboss) Register(MelonMod mod, int plantDefault, int zombieDefault, int speedDefault, int zombossDefault,
+        Action<int> plantApplied, Action<int> zombieApplied, Action<int> speedApplied, Action<int> zombossApplied)
     {
         var chance = ConfigService.CreateFloat("Belt: custom plants (%)",
             "Conveyor belt: the percent of drops that are a custom plant (the PvZ2 plants of Complete Collection 2 and other mods'). 0 = never.",
@@ -22,6 +22,9 @@ internal static class CoreLibBloomEngine
         var share = ConfigService.CreateFloat("Belt: zombie cards (%)",
             "Conveyor belt: the percent of drops that are a hypnotized zombie card. 0 = never. What is left of the 100% after these two is the level's own plants.",
             zombieDefault, 0f, 100f);
+        var boss = ConfigService.CreateFloat("Belt: Zomboss (%)",
+            "Conveyor belt: the percent of drops that are the hypnotized Dr. Zomboss card. 0 = never.",
+            zombossDefault, 0f, 100f);
         var speed = ConfigService.CreateFloat("Belt: speed (x)",
             "Conveyor belt: how many times faster packets drop. 1 = the game's own pace.",
             speedDefault, 1f, 100f);
@@ -29,6 +32,7 @@ internal static class CoreLibBloomEngine
         chance.WithOnValueApplied(value => plantApplied((int)Math.Round(value)));
         share.WithOnValueApplied(value => zombieApplied((int)Math.Round(value)));
         speed.WithOnValueApplied(value => speedApplied((int)Math.Round(value)));
+        boss.WithOnValueApplied(value => zombossApplied((int)Math.Round(value)));
 
         var vasePlants = ConfigService.CreateFloat("Vasebreaker: custom plants (%)",
             "Vasebreaker: the percent of the seed vases that hold a custom plant. 0 = never.",
@@ -51,7 +55,7 @@ internal static class CoreLibBloomEngine
         ModMenuService.CreateEntry(mod)
             .AddDisplayName("CoreLib")
             .AddDescription("Custom plants and hypnotized zombie cards on conveyor belts (including the Dr. Zomboss fight) and in Vasebreaker vases.")
-            .AddConfigInputs(new BaseConfigInput[] { chance, share, speed, vasePlants, vaseZombies, vaseBig, vaseAdventure })
+            .AddConfigInputs(new BaseConfigInput[] { chance, share, boss, speed, vasePlants, vaseZombies, vaseBig, vaseAdventure })
             .Register();
 
         // Bring the Vasebreaker file in line with what the menu holds from the start (BloomEngine keeps its own saved value).
@@ -60,6 +64,6 @@ internal static class CoreLibBloomEngine
         VasebreakerSettings.SetBigPercent((int)Math.Round(vaseBig.Value));
         VasebreakerSettings.SetAdventure(vaseAdventure.Value);
 
-        return (() => (int)Math.Round(chance.Value), () => (int)Math.Round(share.Value), () => (int)Math.Round(speed.Value));
+        return (() => (int)Math.Round(chance.Value), () => (int)Math.Round(share.Value), () => (int)Math.Round(speed.Value), () => (int)Math.Round(boss.Value));
     }
 }

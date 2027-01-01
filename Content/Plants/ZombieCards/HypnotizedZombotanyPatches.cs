@@ -46,6 +46,9 @@ internal static class HypnotizedZombotany
     // The lawn is 40..760 wide; a zombie past this is still walking in off screen.
     private const float OnScreenX = 780f;
 
+    // A head zombie left of this can still hit Zomboss (his hitbox is x 700..790).
+    private const float ShootBossFromX = 700f;
+
     // Pea Head: the counter is held at the idle end of its cycle. Gatling: before its first shot (100).
     private const int PeaHold = 40;
     private const int GatlingHold = 105;
@@ -117,6 +120,19 @@ internal static class HypnotizedZombotany
         for (int i = 0; i < all.Count; i++)
         {
             var other = all[i];
+            if (other != null && other.mZombieType == ZombieType.Boss)
+            {
+                // Zomboss stands in no lane, and a pea can only hurt him while his head is down (the game's
+                // own test, any lane). Not from past him: the pea flies right.
+                if (!other.mMindControlled && !other.IsDeadOrDying() && z.mPosX < ShootBossFromX
+                    && other.EffectedByDamage(DamageRangeFlags.Ground))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
             if (IsEnemyInRow(z, other) && other.mPosX > z.mPosX)
             {
                 return true;

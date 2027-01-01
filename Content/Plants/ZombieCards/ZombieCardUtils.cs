@@ -24,6 +24,12 @@ public static class ZombieCardUtils
     // (Board.UpdateZombieSpawning returns early in Versus).
     public static Zombie SpawnHypnotizedZombie(Board board, ZombieType zombieType, int col, int row, bool riseFromGround = false)
     {
+        // Zomboss has his own place and his own rules; the tile does not matter.
+        if (zombieType == ZombieType.Boss)
+        {
+            return HypnotizedZomboss.Spawn(board);
+        }
+
         // The Bobsled Team is four zombies on a sled that the game itself builds around one leader.
         if (zombieType == ZombieType.Bobsled)
         {

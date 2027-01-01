@@ -46,6 +46,9 @@ public static class ZombieCardCatalog
         // override it.
         public ZombieCardPlacement Placement;
 
+        // Never dealt by the conveyor belt or found in a vase.
+        public bool NotInRandomPools;
+
         // Water-only cards: the columns (0 = leftmost) the card may be planted in. The native
         // hypnotized pool-exit rules (see HypnotizedPoolPatches) trip right away for a zombie that
         // starts in the last water columns, which would only look like a glitch.
@@ -127,6 +130,11 @@ public static class ZombieCardCatalog
         // how the Yeti retreats natively - is simply true for a mind-controlled zombie, so he walks right.
         { ZombieType.Yeti,         new Entry { PseudoSeed = SeedType.None, DefaultName = "Yeti Zombie",
                                                AlmanacArt = true, DefaultSunCost = 150, Placement = ZombieCardPlacement.Land } },
+
+        // Dr. Zomboss himself, hypnotized (HypnotizedZomboss): no packet either, so almanac art, or VersusPlus' card.
+        // Where he stands is fixed, so the tile only has to be a free land tile.
+        { ZombieType.Boss,         new Entry { PseudoSeed = SeedType.None, DefaultName = "Dr. Zomboss", VersusSlot = "SPR_SeedPackets_Zombies_Versus_1",
+                                               AlmanacArt = true, DefaultSunCost = 1000, Placement = ZombieCardPlacement.Land, NotInRandomPools = true } },
 
         // Zombotany: the plant-headed zombies (ZombieType 26..31, see HypnotizedZombotanyPatches). The game lets every one
         // of them but the Squash into the pool (Board.ZombieTypeCanGoInPool, with a Ducky Tube), so those may be

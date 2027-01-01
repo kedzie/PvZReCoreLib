@@ -361,6 +361,12 @@ public class Plant_Squish_Patch
             return true;
         }
 
+        // The hypnotized Zomboss' car lands on zombies, never on our plants (ZombieCards/HypnotizedZomboss.cs).
+        if (ZombieCards.HypnotizedZomboss.Updating)
+        {
+            return false;
+        }
+
         // A shield on the tile takes the smash or crush alone (PlantTiles.cs).
         if (PlantTiles.Spares(__instance))
         {
