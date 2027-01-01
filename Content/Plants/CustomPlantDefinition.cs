@@ -81,6 +81,10 @@ public class CustomPlantDefinition : PlantDefinition
     // Zombie cards point this at the game's own zombie almanac art.
     public AssetReferenceSprite m_almanacThumbnail;
 
+    // Set when something the plant cannot do without (its packet picture or its model's bundle) is not there:
+    // RegisterCustomPlant then leaves it out.
+    public string m_missingAsset;
+
     #endregion
     
     public CustomPlantDefinition(IntPtr pointer) : base(pointer)
@@ -131,12 +135,14 @@ public class CustomPlantDefinition : PlantDefinition
     {
         m_plantImage = PersistentStorage.Store(new AssetReferenceSprite(Guid.NewGuid().ToString()));
         RegistryBridge.RegisterPacketSpriteFromAssetBundle(assetBundleId, assetPath, m_plantImage.m_AssetGUID);
+        RequireLoaded(m_plantImage, assetPath);
     }
     
     public void SetPreviewImage(string assetBundleId, string assetPath)
     {
         m_previewSprite = PersistentStorage.Store(new AssetReferenceSprite(Guid.NewGuid().ToString()));
         RegistryBridge.RegisterSpriteFromAssetBundle(assetBundleId, assetPath, keyOverride: m_previewSprite.m_AssetGUID, pivot: new Vector2(0, 1));
+        RequireLoaded(m_previewSprite, assetPath);
     }
 
     public void SetName(string text, bool localize = true)
@@ -162,6 +168,12 @@ public class CustomPlantDefinition : PlantDefinition
     {
         SkinRegistry.RegisterPlantSkin(skinType);
 
+        // The model is only loaded when the plant goes down, so check its bundle now.
+        if (skinType is SpriteRendererSkin skin && !RegistryBridge.HasAssetBundle(skin.AssetBundleId))
+        {
+            m_missingAsset ??= skin.SkinPrefabId;
+        }
+
         if (string.IsNullOrEmpty(m_defaultSkin))
         {
             PersistentStorage.Assign(this, nameof(m_defaultSkin), skinType.GetSkinId());
@@ -172,6 +184,20 @@ public class CustomPlantDefinition : PlantDefinition
     {
         m_almanacBackground = PersistentStorage.Store(new AssetReferenceSprite(Guid.NewGuid().ToString()));
         RegistryBridge.RegisterSpriteFromAssetBundle(assetBundleId, assetPath, keyOverride: m_almanacBackground.m_AssetGUID);
+
+        // Only decoration: without it the plant still works, on a blank almanac page.
+        if (!PreloadedAssetProvider.PreloadedAssets.ContainsKey(m_almanacBackground.m_AssetGUID))
+        {
+            m_almanacBackground = PersistentStorage.EmptySpriteRef;
+        }
+    }
+
+    private void RequireLoaded(AssetReferenceSprite sprite, string assetPath)
+    {
+        if (!PreloadedAssetProvider.PreloadedAssets.ContainsKey(sprite.m_AssetGUID))
+        {
+            m_missingAsset ??= assetPath;
+        }
     }
 }
 
@@ -223,7 +249,7 @@ public class CustomAlmanacEntryData : AlmanacEntryData
         m_entryPortrait = AssetRefUtil.CloneSprite(plantDef.m_plantImage);
         
         m_entryThumbnail = AssetRefUtil.CloneSprite(plantDef.m_almanacThumbnail ?? plantDef.m_plantImage);
-        m_entryThumbnailBackground = AssetRefUtil.CloneSprite(plantDef.m_almanacBackground);
+        m_entryThumbnailBackground = AssetRefUtil.CloneSprite(plantDef.m_almanacBackground ?? PersistentStorage.EmptySpriteRef);
 
         m_entryType = AlmanacEntryType.Plant;
         m_seedType = plantDef.m_seedType;

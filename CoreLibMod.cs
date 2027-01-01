@@ -6,7 +6,7 @@ using PvZReCoreLib.Content.Common.Skins;
 using PvZReCoreLib.Content.Plants.Patches;
 using PvZReCoreLib.Util;
 
-[assembly: MelonInfo(typeof(CoreLibMod), "CoreLib", "1.22", "Draco9990 & Kedzie")]
+[assembly: MelonInfo(typeof(CoreLibMod), "CoreLib", "1.23", "Draco9990 & Kedzie")]
 [assembly: MelonGame("PopCap Games", "PvZ Replanted")]
 // BloomEngine (the mod menu) is optional: MelonLoader loads it first when it is installed and the mod still loads without it.
 [assembly: MelonOptionalDependencies("BloomEngine")]
@@ -92,6 +92,11 @@ public class CoreLibMod : MelonMod
         CustomContentRegistry.Init();
 
         MelonLoader.MelonLogger.Msg($"[CoreLib] Registered {CustomContentRegistry.GetAllCustomPlantTypes().Count} custom plant(s) before Frontend init.");
+
+        if (CustomContentRegistry.LeftOutPlants.Count > 0)
+        {
+            MelonLoader.MelonLogger.Error($"[CoreLib] {CustomContentRegistry.LeftOutPlants.Count} plant(s) were left out because files are missing. Extract the mod's whole zip into the Mods folder again. The lines above name the files.");
+        }
 
         try
         {

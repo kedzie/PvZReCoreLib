@@ -24,6 +24,12 @@ public class CustomContentRegistry
     private static readonly HashSet<SeedType> _internalPlantTypes = new ();
     private static readonly HashSet<SeedType> _shieldPlantTypes = new ();
 
+    // Plants left out because their files are missing. They keep their numbers, so the other plants' do not move.
+    private static readonly HashSet<SeedType> _leftOutSeedTypes = new ();
+    private static readonly List<string> _leftOutPlants = new ();
+
+    public static IReadOnlyList<string> LeftOutPlants => _leftOutPlants;
+
     public static PlantDefinition EmptyPlantDefinition;
     public static ZombieDefinition EmptyZombieDefinition;
     
@@ -78,7 +84,7 @@ public class CustomContentRegistry
         for (int i = (int)SeedType.LastZombieIndex + 1; i < int.MaxValue; i++)
         {
             SeedType potentialSeedType = (SeedType)i;
-            if (!_customPlantDefinitions.ContainsKey(potentialSeedType))
+            if (!_customPlantDefinitions.ContainsKey(potentialSeedType) && !_leftOutSeedTypes.Contains(potentialSeedType))
             {
                 return (SeedType)i;
             }
@@ -96,6 +102,15 @@ public class CustomContentRegistry
         if (preventGc)
         {
             PersistentStorage.Store(plantData);
+        }
+
+        if (plantData.m_missingAsset != null)
+        {
+            var name = plantData.GetType().Name;
+            _leftOutSeedTypes.Add(plantData.SeedType);
+            _leftOutPlants.Add(name);
+            MelonLoader.MelonLogger.Warning($"[CoreLib] '{name}' is left out: '{plantData.m_missingAsset}' could not be loaded.");
+            return plantData.SeedType;
         }
         
         // Versus mode's chooser and seed bank read these dedicated Versus* fields instead of

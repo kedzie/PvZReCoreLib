@@ -75,6 +75,9 @@ public class RegistryBridge
     
     public static Action OnRegistryBridgeInit;
 
+    // Missing files already reported, so the log says each once.
+    private static readonly System.Collections.Generic.HashSet<string> Reported = new();
+
     #endregion
 
     #region Constructors
@@ -92,16 +95,37 @@ public class RegistryBridge
 
     #region Methods
 
+    public static bool HasAssetBundle(string assetBundleKey)
+    {
+        return assetBundleKey != null && AssetBundlesMap.ContainsKey(assetBundleKey);
+    }
+
+    // Returns null, and logs, when the file cannot be loaded. It never throws: mods register all their bundles in one
+    // callback, so one missing file used to take every plant after it down with it.
     public static Il2CppAssetBundle RegisterAssetBundle(string assetBundleKey, string assetBundlePath)
     {
+        if (AssetBundlesMap.TryGetValue(assetBundleKey, out var registered))
+        {
+            MelonLogger.Warning($"[CoreLib] Asset bundle key '{assetBundleKey}' is already registered; '{assetBundlePath}' is ignored.");
+            return registered;
+        }
+
         // LoadFromFile lets Unity read the bundle itself (chunk-based LZ4 bundles are then streamed
         // from disk on demand). LoadFromStream pushed every byte through a managed Stream first,
         // which dominated game startup once dozens of bundles were registered.
         var timer = System.Diagnostics.Stopwatch.StartNew();
-        var bundle = Il2CppAssetBundleManager.LoadFromFile(System.IO.Path.GetFullPath(assetBundlePath));
+        Il2CppAssetBundle bundle = null;
+        var fullPath = System.IO.Path.GetFullPath(assetBundlePath);
+        if (System.IO.File.Exists(fullPath))
+        {
+            bundle = Il2CppAssetBundleManager.LoadFromFile(fullPath);
+        }
+
         if (bundle == null)
         {
-            throw new System.IO.FileLoadException($"[CoreLib] Could not load asset bundle '{assetBundlePath}' (key '{assetBundleKey}').");
+            var why = System.IO.File.Exists(fullPath) ? "could not be read" : "is missing";
+            MelonLogger.Error($"[CoreLib] The file '{assetBundlePath}' {why}. What needs it is left out. Extract the mod's whole zip into the Mods folder again.");
+            return null;
         }
 
         AssetBundlesMap.Add(assetBundleKey, bundle);
@@ -184,22 +208,48 @@ public class RegistryBridge
     // as a claim that this mod works on 0.7.2.
     public static void LoadAssetFromAssetBundle<T>(string assetBundleKey, string assetPath, Action<T> resultCallback) where T : UnityEngine.Object
     {
-        Il2CppAssetBundle assetBundle = AssetBundlesMap[assetBundleKey];
+        // The callback is not run for something that is not there.
+        if (!AssetBundlesMap.TryGetValue(assetBundleKey, out var assetBundle))
+        {
+            ReportOnce(assetBundleKey, $"[CoreLib] Asset bundle '{assetBundleKey}' is not loaded; nothing from it is used.");
+            return;
+        }
 
-        T asset;
+        T asset = null;
         try
         {
             asset = assetBundle.LoadAsset<T>(assetPath);
         }
         catch (Exception)
         {
-            asset = assetBundle.LoadAssetWithSubAssets<T>(assetPath).First();
+            try
+            {
+                asset = assetBundle.LoadAssetWithSubAssets<T>(assetPath).FirstOrDefault();
+            }
+            catch (Exception e)
+            {
+                MelonLogger.Warning($"[CoreLib] '{assetPath}': {e.Message}");
+            }
+        }
+
+        if (asset == null)
+        {
+            ReportOnce($"{assetBundleKey}/{assetPath}", $"[CoreLib] '{assetPath}' is not in asset bundle '{assetBundleKey}'.");
+            return;
         }
 
         PersistentStorage.Store(asset);
         resultCallback.Invoke(asset);
     }
     
+    private static void ReportOnce(string what, string message)
+    {
+        if (Reported.Add(what))
+        {
+            MelonLogger.Warning(message);
+        }
+    }
+
     public static string RegisterObject(Object obj, string keyOverride = null)
     {
         string key = keyOverride ?? Guid.NewGuid().ToString();

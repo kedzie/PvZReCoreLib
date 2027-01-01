@@ -262,8 +262,9 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
         return result;
     }
 
-    // A controller always has a seed in hand, so on a click-to-fire plant the seed decides: one that can be put down there right
-    // now (its own: Plant Food; a pumpkin ...) is left to the game, anything else fires the plant. False skips the game's confirm
+    // A controller always has a seed in hand, so on a click-to-fire plant the press has to mean one thing. The shot comes first: a
+    // loaded plant fires when the seed in hand is its own, and that seed feeds it (Plant Food) only while it reloads. Another seed
+    // that can be put down there right now (a pumpkin ...) is left to the game; anything else fires. False skips the game's confirm
     // handler, which would only have played the "can't plant here" sound.
     public static bool Prefix(GamepadCursorController __instance)
     {
@@ -311,14 +312,16 @@ public class GamepadCursorController_OnCursorConfirmed_TapPlant_Patch
                 return true;   // a custom plant that has no tap behaviour: nothing to do
             }
 
-            bool aimReady = aimPlant && controller.IsTapAimReady();
+            bool ready = controller.IsTapAimReady();
+            bool aimReady = aimPlant && ready;
             var reason = board.CanPlantAt(column, row, cursor.mType);
             if (aimPlant && !aimReady)
             {
                 return true;   // reloading: the game's "can't plant here" is the honest answer
             }
 
-            if (reason == PlantingReason.Ok && SeedReady(board, cursor, __instance.m_playerIndex))
+            bool shotFirst = ready && cursor.mType == plant.mSeedType;
+            if (!shotFirst && reason == PlantingReason.Ok && SeedReady(board, cursor, __instance.m_playerIndex))
             {
                 return true;
             }
