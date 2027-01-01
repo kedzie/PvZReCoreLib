@@ -462,7 +462,8 @@ public class Plant_PlantUpdate_Patch
     // once there. A patch runs anyway: custom plants saw the preview zombies on the street and attacked them.
     public static bool IsOutOfPlay(Plant plant)
     {
-        return plant.mIsOnBoard && plant.mApp != null && plant.mApp.GameScene != GameScenes.Playing;
+        return plant.mIsOnBoard && plant.mApp != null
+               && (plant.mApp.GameScene != GameScenes.Playing || plant.mApp.GameMode == GameMode.ChallengeZenGarden);
     }
 
     public static bool Prefix(ref Plant __instance)

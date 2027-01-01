@@ -1,5 +1,6 @@
 ﻿using Il2CppInterop.Runtime.Injection;
 using MelonLoader;
+using MelonLoader.Utils;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.AddressableAssets.ResourceLocators;
@@ -78,6 +79,9 @@ public class RegistryBridge
     // Missing files already reported, so the log says each once.
     private static readonly System.Collections.Generic.HashSet<string> Reported = new();
 
+    // Every file under the Mods folder by name. Listed once, the first time a bundle is not where its mod asked for it.
+    private static ILookup<string, string> _modFiles;
+
     #endregion
 
     #region Constructors
@@ -100,6 +104,36 @@ public class RegistryBridge
         return assetBundleKey != null && AssetBundlesMap.ContainsKey(assetBundleKey);
     }
 
+    // Where a bundle may be: the path its mod gave, then any file of that name in the Mods folder or below it, since
+    // zips get extracted one folder off. Of several, one in a folder named like the asked one wins, then the newest.
+    private static System.Collections.Generic.IEnumerable<string> BundleCandidates(string askedPath)
+    {
+        if (System.IO.File.Exists(askedPath))
+        {
+            yield return askedPath;
+        }
+
+        _modFiles ??= System.IO.Directory
+            .EnumerateFiles(MelonEnvironment.ModsDirectory, "*", new System.IO.EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+            })
+            .ToLookup(System.IO.Path.GetFileName, StringComparer.OrdinalIgnoreCase);
+
+        var folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(askedPath));
+        var elsewhere = _modFiles[System.IO.Path.GetFileName(askedPath)]
+            .Where(path => !string.Equals(System.IO.Path.GetFullPath(path), askedPath, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(path => string.Equals(System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path)),
+                folder, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(System.IO.File.GetLastWriteTimeUtc);
+
+        foreach (var path in elsewhere)
+        {
+            yield return path;
+        }
+    }
+
     // Returns null, and logs, when the file cannot be loaded. It never throws: mods register all their bundles in one
     // callback, so one missing file used to take every plant after it down with it.
     public static Il2CppAssetBundle RegisterAssetBundle(string assetBundleKey, string assetBundlePath)
@@ -116,20 +150,33 @@ public class RegistryBridge
         var timer = System.Diagnostics.Stopwatch.StartNew();
         Il2CppAssetBundle bundle = null;
         var fullPath = System.IO.Path.GetFullPath(assetBundlePath);
-        if (System.IO.File.Exists(fullPath))
+        string found = null;
+        var seen = false;
+        foreach (var candidate in BundleCandidates(fullPath))
         {
-            bundle = Il2CppAssetBundleManager.LoadFromFile(fullPath);
+            seen = true;
+            bundle = Il2CppAssetBundleManager.LoadFromFile(candidate);
+            if (bundle != null)
+            {
+                found = candidate;
+                break;
+            }
         }
 
         if (bundle == null)
         {
-            var why = System.IO.File.Exists(fullPath) ? "could not be read" : "is missing";
+            var why = seen ? "could not be read" : "is not anywhere in the Mods folder";
             MelonLogger.Error($"[CoreLib] The file '{assetBundlePath}' {why}. What needs it is left out. Extract the mod's whole zip into the Mods folder again.");
             return null;
         }
 
+        if (!string.Equals(found, fullPath, StringComparison.OrdinalIgnoreCase))
+        {
+            MelonLogger.Warning($"[CoreLib] '{assetBundlePath}' was not used from there; loaded '{found}' instead.");
+        }
+
         AssetBundlesMap.Add(assetBundleKey, bundle);
-        MelonLogger.Msg($"[CoreLib] Loaded asset bundle '{assetBundleKey}' in {timer.ElapsedMilliseconds} ms ({new System.IO.FileInfo(assetBundlePath).Length / 1048576} MB)");
+        MelonLogger.Msg($"[CoreLib] Loaded asset bundle '{assetBundleKey}' in {timer.ElapsedMilliseconds} ms ({new System.IO.FileInfo(found).Length / 1048576} MB)");
 
         return bundle;
     }

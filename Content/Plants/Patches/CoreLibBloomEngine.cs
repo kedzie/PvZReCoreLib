@@ -52,10 +52,24 @@ internal static class CoreLibBloomEngine
         vaseBig.WithOnValueApplied(value => VasebreakerSettings.SetBigPercent((int)Math.Round(value)));
         vaseAdventure.WithOnValueApplied(value => VasebreakerSettings.SetAdventure(value));
 
+        var presents = ConfigService.CreateFloat("Zen Garden: plant presents (x)",
+            "How many times more often zombies drop one of the game's plant presents. 1 = the game's own odds. Your garden still needs room.",
+            ZenGardenSettings.Presents, 1f, 100f);
+        var gardenPlants = ConfigService.CreateFloat("Zen Garden: custom presents (x)",
+            "Bonus presents holding a custom plant, on top of the game's. 1 = about as many as the game's own, 0 = none.",
+            ZenGardenSettings.CustomPresents, 0f, 100f);
+        var help = ConfigService.CreateBool("Zen Garden: help collect all",
+            "A present holding a plant you already have gets one you are missing (from the same area) instead.",
+            ZenGardenSettings.HelpCollection);
+
+        presents.WithOnValueApplied(value => ZenGardenSettings.SetPresents((int)Math.Round(value)));
+        gardenPlants.WithOnValueApplied(value => ZenGardenSettings.SetCustomPresents((int)Math.Round(value)));
+        help.WithOnValueApplied(value => ZenGardenSettings.SetHelpCollection(value));
+
         ModMenuService.CreateEntry(mod)
             .AddDisplayName("CoreLib")
-            .AddDescription("Custom plants and hypnotized zombie cards on conveyor belts (including the Dr. Zomboss fight) and in Vasebreaker vases.")
-            .AddConfigInputs(new BaseConfigInput[] { chance, share, boss, speed, vasePlants, vaseZombies, vaseBig, vaseAdventure })
+            .AddDescription("Custom plants and hypnotized zombie cards on conveyor belts (including the Dr. Zomboss fight), in Vasebreaker vases, and in the Zen Garden.")
+            .AddConfigInputs(new BaseConfigInput[] { chance, share, boss, speed, vasePlants, vaseZombies, vaseBig, vaseAdventure, presents, gardenPlants, help })
             .Register();
 
         // Bring the Vasebreaker file in line with what the menu holds from the start (BloomEngine keeps its own saved value).
@@ -63,6 +77,10 @@ internal static class CoreLibBloomEngine
         VasebreakerSettings.SetZombiePercent((int)Math.Round(vaseZombies.Value));
         VasebreakerSettings.SetBigPercent((int)Math.Round(vaseBig.Value));
         VasebreakerSettings.SetAdventure(vaseAdventure.Value);
+
+        ZenGardenSettings.SetPresents((int)Math.Round(presents.Value));
+        ZenGardenSettings.SetCustomPresents((int)Math.Round(gardenPlants.Value));
+        ZenGardenSettings.SetHelpCollection(help.Value);
 
         return (() => (int)Math.Round(chance.Value), () => (int)Math.Round(share.Value), () => (int)Math.Round(speed.Value), () => (int)Math.Round(boss.Value));
     }

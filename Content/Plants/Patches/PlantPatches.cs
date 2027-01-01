@@ -110,6 +110,9 @@ public class Plant_PlantInitialize_Patch
                 comp.mPlantDefinition.Value = plantDef;
                     
                 comp.PostInitialize();
+                // A potted plant only stands there. Some controllers also run their own Unity Update (the one-shot plants), which the
+                // out-of-play checks do not stop: in the Zen Garden Gold Bloom burst and left its pot empty.
+                comp.enabled = __instance.mApp?.GameMode != GameMode.ChallengeZenGarden;
 
                 ext.CustomBehaviorController = comp;
             }
@@ -141,6 +144,7 @@ public class Plant_PlantInitialize_Patch
                     comp.mBoard.Value = __instance.mBoard;
                     comp.mMintFamily = mintFamily;
                     comp.PostInitialize();
+                    comp.enabled = __instance.mApp?.GameMode != GameMode.ChallengeZenGarden;
 
                     ext.MintFamilyBehaviorController = comp;
                 }
@@ -218,6 +222,7 @@ public class Board_PostDeserialize_ReattachCustomPlantBehavior_Patch
                 comp.mBoard.Value = plant.mBoard;
                 comp.mPlantDefinition.Value = plantDef;
                 comp.PostInitialize();
+                comp.enabled = plant.mApp?.GameMode != GameMode.ChallengeZenGarden;
                 ext.CustomBehaviorController = comp;
 
                 if (customDef.m_mintFamily != MintFamily.None
@@ -231,6 +236,7 @@ public class Board_PostDeserialize_ReattachCustomPlantBehavior_Patch
                         mintComp.mBoard.Value = plant.mBoard;
                         mintComp.mMintFamily = customDef.m_mintFamily;
                         mintComp.PostInitialize();
+                        mintComp.enabled = plant.mApp?.GameMode != GameMode.ChallengeZenGarden;
                         ext.MintFamilyBehaviorController = mintComp;
                     }
                 }

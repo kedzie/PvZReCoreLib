@@ -6,7 +6,7 @@ using PvZReCoreLib.Content.Common.Skins;
 using PvZReCoreLib.Content.Plants.Patches;
 using PvZReCoreLib.Util;
 
-[assembly: MelonInfo(typeof(CoreLibMod), "CoreLib", "1.23", "Draco9990 & Kedzie")]
+[assembly: MelonInfo(typeof(CoreLibMod), "CoreLib", "1.24", "Draco9990 & Kedzie")]
 [assembly: MelonGame("PopCap Games", "PvZ Replanted")]
 // BloomEngine (the mod menu) is optional: MelonLoader loads it first when it is installed and the mod still loads without it.
 [assembly: MelonOptionalDependencies("BloomEngine")]
@@ -51,6 +51,7 @@ public class CoreLibMod : MelonMod
         base.OnInitializeMelon();
 
         PvZReCoreLib.Content.Plants.Patches.VasebreakerSettings.Init();
+        PvZReCoreLib.Content.Plants.Patches.ZenGardenSettings.Init();
         PvZReCoreLib.Content.Plants.Patches.ConveyorSettings.Init(this);
 
         // The hypnotized-dancer pin rides on the shared Zombie.Update postfix instead of patching it again.
